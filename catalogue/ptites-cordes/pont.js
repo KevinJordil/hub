@@ -1,6 +1,7 @@
 // Pont entre le salon du hub et P'tites Cordes.
 if (window.hub) {
   const $ = (id) => document.getElementById(id);
+  hub.retours("#room-back, #on-back, #home"); hub.cacher("#on-copy");
   let moi = -1, salon = null, lancee = false, debut = 0;
   hub.ecouter({
     recu(m, parler) {

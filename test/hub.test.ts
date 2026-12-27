@@ -22,7 +22,8 @@ before(async () => {
     vus.push(q);
     if (q.url === "/saut") return r.writeHead(302, { location: "/ailleurs" }).end();
     if (q.url === "/x.js") return r.writeHead(200, { "content-type": "text/javascript", "set-cookie": "vole=1", "content-security-policy": "default-src *", "x-frame-options": "DENY" }).end("1");
-    r.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><html><head><title>é</title></head><body></body></html>");
+    if (q.url === "/s.css") return r.writeHead(200, { "content-type": "text/css" }).end('a{b:url(/x.png) url("//y") url(z)}');
+    r.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><html><head><title>é</title></head><body><script src=\"/a.js\"></script><img src=\"//cdn/b.png\"><img src=\"c.png\"></body></html>");
   });
   new WebSocketServer({ server: jeu }).on("connection", (s, q) => { vus.push(q); s.on("message", (m) => s.send(`echo ${m}`)); });
   await new Promise<void>((ok) => jeu.listen(0, ok));
@@ -110,9 +111,9 @@ test("tables : complète, fermée en cours, hôte parti avant d'ouvrir, jeu mis 
 
 test("relais : cadre isolé, page complétée, session jamais transmise", async () => {
   const lire = (u: string, headers: Record<string, string> = {}) => fetch(base + u, { redirect: "manual", headers: { cookie: "hub=secret-secret-secret-secret", ...headers } });
-  const p = await lire("/g/faux/", { accept: "text/html" }), t = await p.text(); assert.match(t, /<head><script src="\/cadre.js"><\/script><script src="\/jeux\/faux\/pont.js"><\/script><title>é</); assert.match(p.headers.get("content-security-policy")!, /^sandbox (?!.*allow-same-origin)/); assert.equal(vus.at(-1)!.headers.cookie, undefined);
+  const p = await lire("/g/faux/", { accept: "text/html" }), t = await p.text(); assert.match(t, /<head><script src="\/cadre.js"><\/script><script src="\/jeux\/faux\/pont.js"><\/script><script type="importmap">.*<\/script><title>é</); assert.match(t, /<script src="\/g\/faux\/a.js">.*<img src="\/\/cdn\/b.png"><img src="c.png">/);
+  assert.equal(await (await lire("/g/faux/s.css")).text(), 'a{b:url(/g/faux/x.png) url("//y") url(z)}'); assert.match(p.headers.get("content-security-policy")!, /^sandbox (?!.*allow-same-origin)/); assert.equal(vus.at(-1)!.headers.cookie, undefined);
   const x = await lire("/g/faux/x.js"); assert.equal(x.headers.get("set-cookie"), null); assert.equal(x.headers.get("x-frame-options"), null); assert.match(x.headers.get("content-security-policy")!, /^sandbox/);
-  assert.equal((await lire("/assets/a.png", { referer: `${base}/g/faux/` })).headers.get("location"), "/g/faux/assets/a.png"); assert.equal((await lire("/assets/a.png", { referer: "https://ailleurs.example/g/faux/" })).status, 404);
   assert.equal((await lire("/g/faux/saut")).headers.get("location"), "/g/faux/ailleurs"); assert.equal((await lire("/g/faux/", { "sec-fetch-dest": "document" })).headers.get("location"), "/"); assert.equal((await lire("/g/inconnu/")).status, 404);
   assert.equal((await lire("/jeux/faux/pont.js")).status, 200); assert.equal((await lire("/jeux/faux/secret.txt")).status, 404); assert.equal((await lire("/jeux/faux/jeu.json")).status, 404);
   const ws = (origin: string) => new Promise<string>((ok) => { const s = new WebSocket(`${base.replace("http", "ws")}/g/faux/ws`, { headers: { origin, cookie: "hub=secret-secret-secret-secret" } }); s.on("open", () => s.send("a")); s.on("message", (m) => { ok(String(m)); s.close(); }); s.on("error", () => ok("refusé")); });

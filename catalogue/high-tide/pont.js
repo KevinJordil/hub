@@ -1,9 +1,10 @@
 // Pont entre le salon du hub et High Tide. On arrive tous dans son salon : chacun choisit son héros, l'hôte lance.
 if (window.hub) {
+  hub.retours(`#out, [data-sys="leave"]`); hub.cacher(".room-code, [data-tab]");
   let noms = [];
   hub.ecouter({
     recu(m) {
-      if (m.t === "room") { noms = m.room.seats.map((s) => s.name); if (m.room.you === 0) hub.partager(m.room.code); }
+      if (m.t === "room") { noms = m.room.seats.map((s) => s.name); if (m.room.you === 0) { hub.partager(m.room.code); hub.fermer(false); } }
       if (m.t === "start") { noms = m.start.players.map((p) => (p.bot ? "" : p.name)); hub.fermer(); }
       const fin = m.t === "s" && m.ev?.find((e) => e.type === "over");
       if (fin) hub.fini(noms.map((nom, i) => ({ nom, rang: i === fin.winner ? 1 : 2 })));

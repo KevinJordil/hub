@@ -9,7 +9,7 @@ type Place = { nom: string; dedans: boolean; session: Record<string, string> };
 type Table = {
   id: string; slug: string; hote: string; places: Map<string, Place>; options: Record<string, string>; ouverte: number;
   /** null : on attend. Sinon la partie, et ce que l'hôte a partagé pour que les autres y entrent. */
-  partie: { id: string; code: string | null; manches: number; fermee: boolean; debut: number } | null;
+  partie: { id: string; code: string | null; manches: number; fermee: boolean | null; debut: number } | null;
   bilan: { cle: string; liste: (Resultat & { nom: string; couleur: string })[] } | null;
 };
 
@@ -140,7 +140,7 @@ export class Salle {
         const non = this.blocage(t); if (non) return non;
         // Celui qui n'est plus là ne bloque pas les autres.
         for (const q of [...t.places.keys()]) if (!this.la(q)) t.places.delete(q);
-        t.partie = { id: id(9), code: null, manches: 0, fermee: false, debut: Date.now() }; t.bilan = null;
+        t.partie = { id: id(9), code: null, manches: 0, fermee: null, debut: Date.now() }; t.bilan = null;
         for (const x of t.places.values()) { x.dedans = true; x.session = {}; }
         break;
       }
@@ -169,7 +169,8 @@ export class Salle {
     const jeu = this.jeux.liste.get(t.slug);
     if (!jeu) return "Ce jeu a été retiré.";
     if (t.places.size >= jeu.max) return "Cette table est complète.";
-    if (t.partie && (!jeu.enCours || t.partie.fermee)) return "On n'entre pas dans ce jeu en cours de partie.";
+    // Ce que dit le jeu pendant la partie passe avant sa fiche.
+    if (t.partie && (t.partie.fermee ?? !jeu.enCours)) return "On n'entre pas dans ce jeu en cours de partie.";
     return null;
   }
   private noter(t: Table, m: any) {

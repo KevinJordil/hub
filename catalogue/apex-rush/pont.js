@@ -1,5 +1,6 @@
 // Pont entre le salon du hub et Apex Rush : crée ou rejoint la course, la lance quand tout le monde est là, note le résultat.
 if (window.hub) {
+  hub.retours("#exit, .leave"); hub.cacher("#copy, .back.leave");
   let salle = null, entre = false, lancee = false, debut = 0, finie = false;
   hub.ecouter({
     ouvert(parler) {

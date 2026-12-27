@@ -1,6 +1,5 @@
 /** Une adresse Git en https, telle qu'on la copie depuis GitHub. */
 export function lireAdresse(brut: unknown): { git: string; slug: string } {
-  if (brut === "modele") return { git: "modele", slug: "modele" };
   let u: URL; try { u = new URL(String(brut ?? "").trim()); } catch { throw new Error("Colle l'adresse https du dépôt, par exemple https://github.com/pseudo/mon-jeu."); }
   if (u.protocol !== "https:" || u.username || u.password || !u.hostname.includes(".")) throw new Error("Il faut une adresse qui commence par https://, sans mot de passe dedans.");
   let morceaux = u.pathname.split("/").filter(Boolean);

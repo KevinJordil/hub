@@ -52,13 +52,25 @@
     const avant = history[nom].bind(history);
     history[nom] = (etat, titre, u) => { try { avant(etat, titre, u == null ? u : corriger(u)); } catch {} };
   }
+  // Images, sons et scripts créés par le jeu
+  for (const [quoi, attribut] of [["Image", "src"], ["Media", "src"], ["Script", "src"], ["Source", "src"], ["Link", "href"]]) {
+    const modele = window[`HTML${quoi}Element`].prototype, d = Object.getOwnPropertyDescriptor(modele, attribut);
+    Object.defineProperty(modele, attribut, { ...d, set(v) { d.set.call(this, corriger(v)); } });
+    modele.setAttribute = function (k, v) { Element.prototype.setAttribute.call(this, k, String(k).toLowerCase() === attribut ? corriger(v) : v); };
+  }
+  window.Audio = new Proxy(window.Audio, { construct: (T, [u]) => { const a = new T(); a.preload = "auto"; if (u !== undefined) a.src = u; return a; } });
+  // Et ceux écrits en HTML par le jeu : la première demande échoue, la deuxième est la bonne.
+  addEventListener("error", (e) => { const t = e.target, u = t?.currentSrc || t?.src; if (typeof u === "string" && u && t.tagName !== "SCRIPT" && corriger(u) !== u) t.src = u; }, true);
   // Un cadre isolé n'a pas le droit de lancer un Worker depuis une adresse : on passe par un petit fichier créé ici.
   window.Worker = class extends vrai.Worker {
     constructor(u, o) {
       const adresse = corriger(u);
       if (/^(blob|data):/.test(adresse)) return super(adresse, o), this;
-      const code = o?.type === "module" ? `import ${JSON.stringify(adresse)};` : `importScripts(${JSON.stringify(adresse)});`;
-      super(URL.createObjectURL(new Blob([code], { type: "text/javascript" })), o);
+      // Les Workers « module » y sont refusés aussi : on démarre en classique, puis on charge le module en gardant les messages arrivés entre-temps.
+      const code = o?.type !== "module" ? `importScripts(${JSON.stringify(adresse)});` : `const q = [], garde = (e) => { e.stopImmediatePropagation(); q.push(e); };
+        addEventListener("message", garde);
+        import(${JSON.stringify(adresse)}).then(() => { removeEventListener("message", garde); for (const e of q) dispatchEvent(new MessageEvent("message", { data: e.data, ports: e.ports })); }, (e) => setTimeout(() => { throw e; }));`;
+      super(URL.createObjectURL(new Blob([code], { type: "text/javascript" })), { ...o, type: "classic" });
     }
   };
 
@@ -106,7 +118,11 @@
     },
     /** Plus personne ne peut entrer dans cette partie (false : on peut de nouveau). */
     fermer(oui = true) { dire("fermee", { v: !!oui }); },
-    /** Retour à la salle. */
+    /** Retour à la salle. La place reste gardée. */
     quitter() { dire("quitter"); },
+    /** Ces boutons du jeu ramènent à la salle au lieu du menu du jeu : hub.retours("#quit, .menu"). */
+    retours(boutons) { addEventListener("click", (e) => { if (e.target.closest?.(boutons)) { e.preventDefault(); e.stopImmediatePropagation(); dire("quitter"); } }, true); },
+    /** Ce qui ne sert à rien dans le hub, comme un lien d'invitation. */
+    cacher(quoi) { const s = document.createElement("style"); s.textContent = `${quoi}{display:none!important}`; document.documentElement.append(s); },
   });
 })();

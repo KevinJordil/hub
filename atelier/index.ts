@@ -3,7 +3,7 @@
 import { createServer } from "node:http";
 import { execFile } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { copyFile, cp, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { EtatJeu } from "../serveur/atelier.ts";
@@ -82,12 +82,8 @@ async function installer(j: EtatJeu) {
   try {
     etape("Téléchargement");
     await rm(source, { recursive: true, force: true }); await mkdir(join(ICI, "source"), { recursive: true });
-    let version = { commit: "modèle", sujet: "Le jeu modèle du hub", date: new Date().toISOString() };
-    if (j.git === "modele") await cp(join(RACINE, "modele"), source, { recursive: true });
-    else {
-      await lancer("git", ["-c", "core.symlinks=false", "clone", "--depth", "1", "--single-branch", "--", j.git, source], { minutes: 10, journal: j.journal });
-      const [commit, sujet, date] = (await lancer("git", ["log", "-1", "--format=%H%x00%s%x00%cI"], { dossier: source })).split("\0"); version = { commit, sujet: sujet.slice(0, 160), date };
-    }
+    await lancer("git", ["-c", "core.symlinks=false", "clone", "--depth", "1", "--single-branch", "--", j.git, source], { minutes: 10, journal: j.journal });
+    const [commit, sujet, date] = (await lancer("git", ["log", "-1", "--format=%H%x00%s%x00%cI"], { dossier: source })).split("\0"), version = { commit, sujet: sujet.slice(0, 160), date };
     if (!existsSync(join(source, "Dockerfile"))) throw new Error("Il n'y a pas de Dockerfile à la racine du dépôt.");
     const { fiche, poser } = await prendreFiche(slug, source, j.git), port = portDe(fiche);
     etape("Construction");
@@ -130,7 +126,7 @@ function mettreEnFile(j: EtatJeu) { Object.assign(j, { etat: "attente", etape: "
 const nouveau = (slug: string, git: string): EtatJeu => ({ slug, git, etat: "attente", etape: "", erreur: null, version: null, dispo: null, bascules: 0, journal: [] });
 
 async function verifier(j: EtatJeu) {
-  if (j.git === "modele" || !j.version) return;
+  if (!j.version) return;
   const tete = (await lancer("git", ["ls-remote", "--", j.git, "HEAD"]).catch(() => "")).split(/\s/)[0];
   if (/^[0-9a-f]{40}$/.test(tete)) j.dispo = tete === j.version.commit ? null : tete;
 }
@@ -168,7 +164,7 @@ createServer(async (req, res) => {
   } catch (e) { dire(400, { erreur: (e as Error).message }); }
 }).listen(Number(env.PORT ?? 8090), () => console.log("Atelier prêt"));
 
-if (premier && env.JEUX_INITIAUX !== "aucun") for (const [slug, git] of [["modele", "modele"], ...Object.entries(sources)]) mettreEnFile(nouveau(slug, git));
+if (premier && env.JEUX_INITIAUX !== "aucun") for (const [slug, git] of Object.entries(sources)) mettreEnFile(nouveau(slug, git));
 await garder();
 enFile(veiller); setInterval(() => enFile(veiller), 20_000);
 setInterval(() => { for (const j of jeux.values()) void verifier(j); }, 5 * 60_000);

@@ -1,5 +1,6 @@
 // Pont entre le salon du hub et Colosses. On arrive tous dans son salon : chacun choisit sa machine, l'hôte lance.
 if (window.hub) {
+  hub.retours("#leave, #quit"); hub.cacher("#copy");
   let places = [];
   const fin = (m) => {
     const e = m.k === "e" && Array.isArray(m.l) && m.l.find((x) => x?.[0] === "over");

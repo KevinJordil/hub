@@ -106,7 +106,7 @@ function bornes() {
     return `<button class="borne${joue ? " joue" : ""}${j.enLigne ? "" : " arret"}" data-slug="${j.slug}" data-cle="b-${j.slug}" style="--c:${j.couleur};--d:-${i * 1.3}s" aria-pressed="${choisi === j.slug}"><span class="enseigne">${e(j.nom)}</span><span class="ecran" style="${image(j)}">${j.vignette ? "" : e(j.nom[0])}</span><span class="boutons" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="monde">${!j.enLigne ? "En pause" : n ? `${n} ${joue ? (n > 1 ? "jouent" : "joue") : "à la table"}` : ""}</span></button>`;
   }).join("") + (moi.admin ? `<button class="borne ajout" id="ajout" data-cle="ajout">Ajouter un jeu</button>` : ""));
 }
-$("bornes").onclick = (ev) => { const b = ev.target.closest(".borne"); if (!b) return; if (b.id === "ajout") return ouvrirAdmin(); choisi = b.dataset.slug; bornes(); panneau(); scores(); if (innerWidth < 960) $("panneau").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+$("bornes").onclick = (ev) => { const b = ev.target.closest(".borne"); if (!b) return; if (b.id === "ajout") return ouvrirAdmin(); choisi = b.dataset.slug; bornes(); panneau(); scores(); if (innerWidth < 992) $("panneau").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
 
 const ligneTable = (t) => `<li><span class="point" style="--c:${jeuDe(t.slug)?.couleur ?? "#888"}"></span><span><b>${e(jeuDe(t.slug)?.nom ?? t.slug)}</b>${t.enJeu ? ", partie en cours" : ""}<br><span class="note">${e(noms(t))}</span></span>${t.fermee ? `<span class="note">${e(t.fermee)}</span>` : `<button class="fort" data-fait="rejoindre" data-table="${t.id}">${t.enJeu ? "Entrer en cours de partie" : "Rejoindre"}</button>`}</li>`;
 const nbJoueurs = (j) => (j.min === j.max ? `${j.max} joueurs` : `${j.min} à ${j.max} joueurs`);
@@ -115,20 +115,18 @@ function panneau() {
   if (t && (!choisi || choisi === t.slug)) {
     const j = jeuDe(t.slug), hote = t.hote === moi.id;
     const bilan = t.bilan && `<section><h3>Dernière manche</h3><ol class="assis">${t.bilan.liste.map((r) => `<li><span class="point" style="--c:${r.couleur}"></span><b>${r.rang}. ${e(r.nom)}</b>${r.score === null ? "" : `<span>${Math.round(r.score * 100) / 100}</span>`}</li>`).join("")}</ol></section>`;
-    return peindre($("panneau"), `<div class="fiche" style="--c:${j?.couleur}"><div class="image" style="${j ? image(j) : ""}"></div><div><h2>${e(j?.nom ?? t.slug)}</h2><p>${e(j?.description)}</p></div></div>
-      ${t.enJeu ? `<p><b>Ta partie continue sans toi.</b> Ta place est gardée.</p>` : ""}
-      <ol class="assis">${t.places.map((p) => { const g = present(p.id); return `<li><span class="point" style="--c:${g?.couleur}"></span><b>${e(g?.nom)}</b><span class="note">${!p.la ? "déconnecté, sa place attend" : t.enJeu ? (p.dedans ? "en jeu" : "dans la salle") : p.id === t.hote ? "lance la partie" : "à la table"}</span></li>`; }).join("")}</ol>
-      ${bilan || ""}
-      ${j?.options.length && !t.enJeu ? `<div class="reglages">${j.options.map((o) => `<label>${e(o.nom)}<select data-option="${e(o.id)}" data-cle="o-${e(o.id)}" ${hote ? "" : "disabled"}>${o.choix.map((c) => `<option value="${e(c.valeur)}" ${t.options[o.id] === c.valeur ? "selected" : ""}>${e(c.nom)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}
-      <div class="rangee">${t.enJeu ? `<button class="fort lancer" data-fait="rejoindre" data-table="${t.id}" data-cle="go">Revenir dans la partie</button>` : hote ? `<button class="fort lancer" data-fait="lancer" data-cle="go" ${t.blocage ? "disabled" : ""}>Lancer la partie</button><span class="note">${e(t.blocage ?? (t.places.length < (j?.max ?? 0) ? "Les autres peuvent rejoindre la table depuis la salle." : ""))}</span>` : `<span class="note">${e(t.blocage ?? `${present(t.hote)?.nom} va lancer la partie.`)}</span>`}
-      <button class="pousse danger" data-fait="quitter" data-cle="quitter">Quitter la table</button></div>`);
+    const mot = t.blocage ?? (!hote ? `${present(t.hote)?.nom} va lancer la partie.` : t.places.length < (j?.max ?? 0) ? "Les autres peuvent te rejoindre depuis la salle." : "");
+    return peindre($("panneau"), `<div class="fiche" style="--c:${j?.couleur}"><div class="image" style="${j ? image(j) : ""}"></div><div><h2>${e(j?.nom ?? t.slug)}</h2><p>${t.enJeu ? "<b>La partie continue sans toi.</b> Ta place est gardée, reviens quand tu veux." : e(j?.description)}</p></div>
+      <div class="faire">${t.enJeu ? `<button class="fort lancer" data-fait="rejoindre" data-table="${t.id}" data-cle="go">Revenir dans la partie</button>` : `${hote ? `<button class="fort lancer" data-fait="lancer" data-cle="go" ${t.blocage ? "disabled" : ""}>Lancer la partie</button>` : ""}<span class="note">${e(mot)}</span>`}<button class="danger" data-fait="quitter" data-cle="quitter">Quitter la table</button></div></div>
+      <div class="deux"><ol class="assis">${t.places.map((p) => { const g = present(p.id); return `<li><span class="point" style="--c:${g?.couleur}"></span><b>${e(g?.nom)}</b><span class="note">${!p.la ? "déconnecté, sa place attend" : t.enJeu ? (p.dedans ? "en jeu" : "dans la salle") : p.id === t.hote ? "lance la partie" : "à la table"}</span></li>`; }).join("")}</ol>
+      ${j?.options.length && !t.enJeu ? `<div class="reglages">${j.options.map((o) => `<label>${e(o.nom)}<select data-option="${e(o.id)}" data-cle="o-${e(o.id)}" ${hote ? "" : "disabled"}>${o.choix.map((c) => `<option value="${e(c.valeur)}" ${t.options[o.id] === c.valeur ? "selected" : ""}>${e(c.nom)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}${bilan || ""}</div>`);
   }
   const j = choisi && jeuDe(choisi);
   if (!j) { choisi = null; return peindre($("panneau"), `<h2>${etat.tables.length ? "Tables ouvertes" : "À quoi on joue ?"}</h2>${etat.tables.length ? `<ol class="tables">${etat.tables.map(ligneTable).join("")}</ol>` : `<p>Choisis une borne pour ouvrir une table. Tout le monde la verra et pourra te rejoindre.</p>`}`); }
   const tables = etat.tables.filter((x) => x.slug === j.slug && x !== t);
-  peindre($("panneau"), `<div class="fiche" style="--c:${j.couleur}"><div class="image" style="${image(j)}"></div><div><h2>${e(j.nom)}</h2><p>${e(j.description)}</p><p class="note">${nbJoueurs(j)}${j.duree ? `, ${e(j.duree)}` : ""}. ${j.enCours ? "On peut entrer en cours de partie." : "Il faut être là au lancement."}</p></div></div>
-    ${tables.length ? `<ol class="tables">${tables.map(ligneTable).join("")}</ol>` : ""}
-    <div class="rangee"><button class="${tables.some((x) => !x.fermee) ? "" : "fort "}lancer" data-fait="ouvrir" data-cle="ouvrir" ${j.enLigne ? "" : "disabled"}>${j.enLigne ? "Ouvrir une table" : "Ce jeu redémarre…"}</button><button class="pousse" data-fait="fermer">Voir toutes les tables</button></div>`);
+  peindre($("panneau"), `<div class="fiche" style="--c:${j.couleur}"><div class="image" style="${image(j)}"></div><div><h2>${e(j.nom)}</h2><p>${e(j.description)}</p><p class="note">${nbJoueurs(j)}${j.duree ? `, ${e(j.duree)}` : ""}. ${j.enCours ? "On peut entrer en cours de partie." : "Il faut être là au lancement."}</p></div>
+    <div class="faire"><button class="${tables.some((x) => !x.fermee) ? "" : "fort "}lancer" data-fait="ouvrir" data-cle="ouvrir" ${j.enLigne ? "" : "disabled"}>${j.enLigne ? "Ouvrir une table" : "Ce jeu redémarre…"}</button><button data-fait="fermer">Voir toutes les tables</button></div></div>
+    ${tables.length ? `<ol class="tables">${tables.map(ligneTable).join("")}</ol>` : ""}`);
 }
 $("panneau").onclick = async (ev) => {
   const b = ev.target.closest("[data-fait]"); if (!b) return; const f = b.dataset.fait, t = maTable();
@@ -150,7 +148,7 @@ function mot(m) {
 $("dire").onsubmit = (ev) => { ev.preventDefault(); if ($("texte").value.trim()) dire({ t: "chat", texte: $("texte").value }); $("texte").value = ""; };
 $("sol").onclick = (ev) => {
   if (maTable()) return avis("Quitte la table pour te promener.");
-  const r = $("sol").getBoundingClientRect(), x = Math.min(100, Math.max(0, ((ev.clientX - r.left - 45) / (r.width - 90)) * 100)), y = Math.min(100, Math.max(0, ((ev.clientY - r.top - 46) / (r.height - 70)) * 100));
+  const r = $("sol").getBoundingClientRect(), x = Math.min(100, Math.max(0, ((ev.clientX - r.left - 45) / (r.width - 90)) * 100)), y = Math.min(100, Math.max(0, ((ev.clientY - r.top - 46) / Math.max(8, r.height - 125)) * 100));
   gens.bouger(moi.id, x, y); dire({ t: "bouge", x, y });
 };
 document.querySelector(".gestes").onclick = (ev) => { const q = ev.target.dataset.geste; if (q) dire({ t: "geste", quoi: q }); };
@@ -163,7 +161,7 @@ function ouvrirCadre(p, session) {
   fermerCadre(); const f = document.createElement("iframe"), soi = p.joueurs.find((j) => j.id === moi.id);
   // Le nom de la fenêtre porte tout ce que le jeu doit savoir : il le lit avant même de charger (voir cadre.js).
   f.name = JSON.stringify({ partie: p.id, moi: soi, joueurs: p.joueurs, options: p.options, code: p.code, manche: p.manche, local: garde.lire(`jeu:${p.slug}`, {}), session });
-  f.setAttribute("sandbox", BAC); f.allow = "autoplay *; fullscreen *; gamepad *; clipboard-write *; screen-wake-lock *"; f.title = jeuDe(p.slug)?.nom ?? p.slug;
+  f.setAttribute("sandbox", BAC); f.allow = "autoplay *; fullscreen *; gamepad *; clipboard-write *; screen-wake-lock *; focus-without-user-activation *"; f.title = jeuDe(p.slug)?.nom ?? p.slug;
   f.src = `/g/${p.slug}/`; f.onload = () => f.focus();
   cadre = { id: p.id, slug: p.slug, f, code: p.code }; $("cadre").append(f); $("jeu").hidden = false; $("nom-jeu").textContent = f.title; $("manche").textContent = ""; majCadre(p);
 }

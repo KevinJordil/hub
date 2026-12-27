@@ -10,7 +10,9 @@ const BAC = "allow-scripts allow-forms allow-modals allow-popups allow-pointer-l
 const RETIRES = ["set-cookie", "content-security-policy", "content-security-policy-report-only", "x-frame-options", "strict-transport-security", "clear-site-data", "service-worker-allowed", "access-control-allow-origin", "access-control-allow-credentials", "referrer-policy", "cross-origin-resource-policy", "cross-origin-opener-policy", "cross-origin-embedder-policy", "connection", "keep-alive", "transfer-encoding", "alt-svc", "refresh"];
 const LIEN = /^\/g\/([a-z0-9][a-z0-9-]{0,30})(\/[^?#]*)?(\?.*)?$/;
 const HOTE = /^[\w.-]+(:\d+)?$|^\[[0-9a-f:]+\](:\d+)?$/i;
-const HTML_MAX = 8 * 1024 * 1024;
+const TEXTE_MAX = 8 * 1024 * 1024;
+/** « url(/… » et « @import "/… » dans une feuille de style. */
+const CSS = /(url\(\s*["']?|@import\s+["'])\/(?!\/)/gi;
 
 /** Découpe une adresse /g/<jeu>/… */
 export function viser(url: string): { slug: string; chemin: string } | null {
@@ -24,8 +26,6 @@ export function enTetesCadre(slug: string, hote: string): Record<string, string>
     "content-security-policy": `sandbox ${BAC}; connect-src ${ici} blob: data:; frame-ancestors 'self'; object-src 'none'`,
     // Le cadre est « de nulle part » : sans ça, il ne pourrait pas lire ses propres fichiers.
     "access-control-allow-origin": "*",
-    // Sert à retrouver le jeu quand il demande « /assets/… » au lieu de « assets/… ».
-    "referrer-policy": "no-referrer-when-downgrade",
     "x-content-type-options": "nosniff",
   };
 }
@@ -55,7 +55,7 @@ export class Relais {
   http(req: http.IncomingMessage, res: http.ServerResponse): boolean {
     const url = req.url ?? "/";
     const v = viser(url);
-    if (!v) return this.rattraper(req, res, url);
+    if (!v) return false;
     const jeu = this.cible(v.slug), cadre = enTetesCadre(v.slug, req.headers.host ?? "");
     const dire = (code: number, mot: string) => { res.writeHead(code, { ...cadre, "content-type": "text/plain; charset=utf-8" }); res.end(mot); };
     if (!jeu) return dire(404, "Jeu inconnu."), true;
@@ -64,15 +64,16 @@ export class Relais {
     if (req.headers["sec-fetch-dest"] === "document") { res.writeHead(302, { location: "/" }); res.end(); return true; }
 
     const page = /text\/html/.test(req.headers.accept ?? "");
-    const headers = versJeu(req);
-    if (page) { headers["accept-encoding"] = "identity"; delete headers["if-none-match"]; delete headers["if-modified-since"]; }
+    const headers = versJeu(req), style = req.headers["sec-fetch-dest"] === "style" || /\.css$/.test(v.chemin.split("?")[0]);
+    if (page || style) { headers["accept-encoding"] = "identity"; delete headers["if-none-match"]; delete headers["if-modified-since"]; }
     const cible = new URL(jeu.url);
     const amont = http.request({ host: cible.hostname, port: cible.port || 80, path: v.chemin, method: req.method, headers, timeout: 30_000 }, (r) => {
       const h: http.OutgoingHttpHeaders = { ...r.headers };
       for (const k of RETIRES) delete h[k];
       Object.assign(h, cadre);
       if (typeof h.location === "string") h.location = this.renvoi(h.location, v.slug, jeu);
-      if (page && /text\/html/.test(String(h["content-type"] ?? "")) && req.method === "GET" && !h["content-encoding"]) return this.injecter(jeu, r, res, h);
+      if (page && /text\/html/.test(String(h["content-type"] ?? "")) && req.method === "GET" && !h["content-encoding"]) return this.refaire(r, res, h, (t) => this.injecter(jeu, t));
+      if (style && /text\/css/.test(String(h["content-type"] ?? "")) && req.method === "GET" && !h["content-encoding"]) return this.refaire(r, res, h, (t) => t.replace(CSS, `$1/g/${jeu.slug}/`));
       res.writeHead(r.statusCode ?? 502, h);
       r.pipe(res);
       r.on("error", () => res.destroy());
@@ -89,34 +90,31 @@ export class Relais {
     return vers.startsWith("/") && !vers.startsWith("//") && !vers.startsWith(`/g/${slug}/`) ? `/g/${slug}${vers}` : vers;
   }
 
-  /** Ajoute cadre.js en tête de la page du jeu : il rend localStorage, les Workers et window.hub. */
-  private injecter(jeu: Jeu, r: http.IncomingMessage, res: http.ServerResponse, h: http.OutgoingHttpHeaders) {
+  /** Lit tout le texte, le change, le renvoie. latin1 garde chaque octet tel quel, quel que soit l'encodage. */
+  private refaire(r: http.IncomingMessage, res: http.ServerResponse, h: http.OutgoingHttpHeaders, change: (t: string) => string) {
     const bouts: Buffer[] = []; let taille = 0;
-    r.on("data", (b: Buffer) => { if ((taille += b.length) > HTML_MAX) { r.destroy(); res.destroy(); } else bouts.push(b); });
+    r.on("data", (b: Buffer) => { if ((taille += b.length) > TEXTE_MAX) { r.destroy(); res.destroy(); } else bouts.push(b); });
     r.on("error", () => res.destroy());
     r.on("end", () => {
-      // latin1 garde chaque octet tel quel, quel que soit l'encodage de la page.
-      const html = Buffer.concat(bouts).toString("latin1");
-      const balise = `<script src="/cadre.js"></script>` + (jeu.pont ? `<script src="/jeux/${jeu.slug}/pont.js"></script>` : "");
-      const m = /<head(\s[^>]*)?>/i.exec(html) ?? /<html(\s[^>]*)?>/i.exec(html) ?? /<!doctype[^>]*>/i.exec(html);
-      const ou = m ? m.index + m[0].length : 0;
-      const corps = Buffer.from(html.slice(0, ou) + balise + html.slice(ou), "latin1");
+      const corps = Buffer.from(change(Buffer.concat(bouts).toString("latin1")), "latin1");
       delete h.etag; delete h["last-modified"];
       res.writeHead(r.statusCode ?? 200, { ...h, "content-length": corps.length, "cache-control": "no-store" });
       res.end(corps);
     });
   }
 
-  /** « /assets/x.js » demandé depuis la page d'un jeu : il voulait dire « /g/<jeu>/assets/x.js ». */
-  private rattraper(req: http.IncomingMessage, res: http.ServerResponse, url: string): boolean {
-    if (url === "/cadre.js" || url.startsWith("/jeux/") || !req.headers.referer || (req.method !== "GET" && req.method !== "HEAD")) return false;
-    let d: URL; try { d = new URL(req.headers.referer); } catch { return false; }
-    const v = viser(d.pathname);
-    // Le hub lui-même ne vient jamais de /g/ : ses fichiers à lui ne sont pas détournés.
-    if (!v || d.host !== req.headers.host || !this.cible(v.slug) || req.headers["sec-fetch-dest"] === "document") return false;
-    res.writeHead(307, { ...enTetesCadre(v.slug, d.host), location: `/g/${v.slug}${url}`, "cache-control": "no-store" });
-    res.end();
-    return true;
+  /**
+   * La page d'un jeu, prête pour son cadre : cadre.js en tête (localStorage, Workers, window.hub), et « /assets/… » qui
+   * devient « /g/<jeu>/assets/… ». Un cadre isolé n'envoie pas d'adresse d'origine : impossible de le deviner plus tard.
+   */
+  private injecter(jeu: Jeu, html: string) {
+    const base = `/g/${jeu.slug}/`;
+    html = html.replace(/(<(?:script|link|img|source|audio|video|image|use|object|embed|a|form|input|base)\b[^>]*?\s(?:src|href|poster|action|xlink:href)\s*=\s*["']?)\/(?![/])/gi, `$1${base}`).replace(/<style[^>]*>[^]*?<\/style>/gi, (t) => t.replace(CSS, `$1${base}`));
+    // Même chose pour les « import … from "/x.js" » des modules, sauf si le jeu a déjà sa propre carte.
+    const carte = /<script[^>]*type\s*=\s*["']?importmap/i.test(html) ? "" : `<script type="importmap">{"imports":{"/":"${base}","${base}":"${base}"}}</script>`;
+    const balise = `<script src="/cadre.js"></script>${jeu.pont ? `<script src="/jeux/${jeu.slug}/pont.js"></script>` : ""}${carte}`;
+    const m = /<head(\s[^>]*)?>/i.exec(html) ?? /<html(\s[^>]*)?>/i.exec(html) ?? /<!doctype[^>]*>/i.exec(html), ou = m ? m.index + m[0].length : 0;
+    return html.slice(0, ou) + balise + html.slice(ou);
   }
 
   /** Vrai si la connexion était pour un jeu. */

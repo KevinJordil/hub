@@ -37,20 +37,22 @@
       <button id="ouvrir-compte">Mon compte</button>
     </div>
   </header>
-  <section id="scene" class="scene" aria-label="La salle">
-    <div id="piece" class="piece">
-      <div class="bandes" aria-hidden="true"></div>
-      <div class="lampes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-      <div id="bornes" class="bornes"></div>
-      <div id="sol" class="sol"></div>
-      <div id="gens" class="gens"></div>
+  <div class="salle">
+    <section id="scene" class="scene" aria-label="La salle">
+      <div id="piece" class="piece">
+        <div class="bandes" aria-hidden="true"></div>
+        <div class="lampes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div id="bornes" class="bornes"></div>
+        <div id="sol" class="sol"></div>
+        <div id="gens" class="gens"></div>
+      </div>
+    </section>
+    <div class="gestes" role="group" aria-label="Gestes">
+      <button data-geste="salut">Saluer</button><button data-geste="saute">Sauter</button><button data-geste="danse">Danser</button><button data-geste="rire">Rire</button><button data-geste="coeur">Cœur</button>
     </div>
-  </section>
-  <div class="gestes" role="group" aria-label="Gestes">
-    <button data-geste="salut">Saluer</button><button data-geste="saute">Sauter</button><button data-geste="danse">Danser</button><button data-geste="rire">Rire</button><button data-geste="coeur">Envoyer un cœur</button>
   </div>
-  <div class="bas">
-    <section id="panneau" class="carte panneau" aria-live="polite"></section>
+  <section id="panneau" class="carte panneau"></section>
+  <div class="cote">
     <section class="carte chat" aria-label="Discussion">
       <h2>Discussion</h2>
       <ol id="mots"></ol>

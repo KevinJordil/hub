@@ -19,5 +19,4 @@ COPY package.json ./
 COPY serveur ./serveur
 COPY atelier ./atelier
 COPY catalogue ./catalogue
-COPY modele ./modele
 CMD ["node", "atelier/index.ts"]

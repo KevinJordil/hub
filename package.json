@@ -7,6 +7,7 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "start": "node serveur/index.ts",
+    "essayer": "node outils/essayer.ts",
     "test": "node --test test/*.test.ts"
   },
   "dependencies": { "ws": "^8.18.0" }
