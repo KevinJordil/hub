@@ -81,6 +81,8 @@ export class Base {
 
   /** Le créateur du salon : le premier à y entrer. Il le reste, même s'il revient un autre jour. */
   signer(code: string, qui: string) { this.db.prepare("UPDATE salons SET createur=? WHERE code=? AND createur IS NULL").run(qui, code); }
+  /** Le salon s'est choisi un autre maître. */
+  nommer(code: string, qui: string) { this.db.prepare("UPDATE salons SET createur=? WHERE code=?").run(qui, code); }
   createur(code: string) { return (this.db.prepare("SELECT createur FROM salons WHERE code=?").get(code)?.createur ?? null) as string | null; }
 
   /** Un point par joueur battu : gagner à six vaut plus que gagner à deux. */

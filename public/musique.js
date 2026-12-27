@@ -1,4 +1,4 @@
-// La musique de la salle, jouée en direct par le navigateur : aucun fichier, aucun droit d'auteur.
+// La musique du salon, jouée en direct par le navigateur : aucun fichier, aucun droit d'auteur.
 // Un petit groove de sous-sol en la mineur : batterie, basse, piano électrique, et une mélodie qui change d'une boucle à l'autre.
 export const TEMPO = 108;
 const PAS = 60 / TEMPO / 4;
@@ -68,7 +68,7 @@ export const musique = {
   mettre(oui) { active = oui; if (oui && !ctx) preparer(); regler(); },
   volume(v) { volume = v; regler(); },
   enJeu(oui) { if (enJeu !== oui) { enJeu = oui; regler(); } },
-  /** Petits sons de la salle. */
+  /** Petits sons du salon. */
   son(quoi) {
     if (!ctx || !active || enJeu || document.hidden) return;
     const t = ctx.currentTime, suite = { arrive: [76, 81], parti: [74, 69], table: [72, 76, 79], victoire: [72, 76, 79, 84, 88] }[quoi] ?? [];

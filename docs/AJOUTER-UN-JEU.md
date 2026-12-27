@@ -7,8 +7,8 @@ mon-jeu/
   Dockerfile
   hub/
     jeu.json        le nom, la description, les réglages        (obligatoire)
-    vignette.webp   l'image sur la borne, 640 × 400             (conseillé)
-    pont.js         le lien entre ton jeu et la salle           (si ton jeu a déjà ses salons)
+    vignette.webp   l'image du jeu, en grand, 1280 × 800           (conseillé)
+    pont.js         le lien entre ton jeu et le salon           (si ton jeu a déjà ses salons)
   …ton jeu
 ```
 
@@ -42,12 +42,12 @@ Le conteneur est enfermé : pas d'Internet, et rien à écrire ailleurs que dans
 ```
 
 - `enCours` : peut-on entrer quand la partie a commencé ?
-- `options` : les réglages que le créateur du salon choisit avant la partie. Ton jeu les reçoit dans `hub.options`.
+- `options` : les réglages que le maître du salon choisit avant la partie. Ton jeu les reçoit dans `hub.options`.
 - `ecran` : `"chacun"` (d'origine) si chacun joue sur son écran, `"commun"` si le jeu est sur la télé et que les téléphones servent de manettes. Voir [plus bas](#un-jeu-à-un-seul-écran).
 - `telephone: true` si ton jeu se joue bien au doigt. Sinon, le hub prévient ceux qui sont sur téléphone.
 - Au besoin : `port` (si ce n'est pas 8080), `memoire` (`"512m"` d'origine), `env` (des variables pour le conteneur), `donnees: true` (un dossier `/data` qui survit aux mises à jour).
 
-## 3. Parler à la salle
+## 3. Parler au salon
 
 Dans la page du jeu, le hub ajoute `window.hub`. **Pas de pseudo à demander, pas de code à partager** : le hub sait déjà qui joue ensemble.
 
@@ -58,7 +58,7 @@ Dans la page du jeu, le hub ajoute `window.hub`. **Pas de pseudo à demander, pa
 | `hub.joueurs` | Tous ceux qui jouent, au moment d'entrer : tout le salon |
 | `hub.options` | Les réglages choisis, par exemple `{ "carte": "foret" }` |
 | `hub.fini(resultats)` | La partie est finie : `[{ id, score }]`, ou `[{ id, rang }]`. À la place de `id`, tu peux donner `nom`. |
-| `hub.quitter()` | Retour au salon du jeu, pour tout le monde. Seul le créateur du salon le peut. |
+| `hub.quitter()` | Retour au salon du jeu, pour tout le monde. Seul le maître du salon le peut. |
 | `hub.fermer()` | Plus personne ne peut entrer dans cette partie. `hub.fermer(false)` : on peut de nouveau. |
 
 ### Un jeu neuf
@@ -91,7 +91,7 @@ if (window.hub) {
     () => document.querySelector("#creer").click(),                  // je suis l'hôte
     (code) => { champ.value = code; document.querySelector("#rejoindre").click(); },
   ));
-  hub.retours("#quitter");       // ces boutons ramènent à la salle
+  hub.retours("#quitter");       // ces boutons ramènent au salon
   hub.cacher("#copier-lien");    // ce qui ne sert plus à rien
 }
 ```

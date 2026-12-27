@@ -10,7 +10,7 @@ Internet ── ton proxy HTTPS ── hub ──┬── jeu-apex-rush      un
 
 | Partie | Rôle |
 | --- | --- |
-| `serveur/` | Le hub. `base.ts` les joueurs, les salons et les scores (SQLite), `salons.ts` les salons ouverts, `salle.ts` les gens, le jeu choisi, qui est prêt et les grands écrans d'un salon, `relais.ts` le passage vers les jeux, `jeux.ts` la liste des jeux, `hub.ts` assemble. |
+| `serveur/` | Le hub. `base.ts` les joueurs, les salons et les scores (SQLite), `salons.ts` les salons ouverts, `salle.ts` les gens, leur maître, les votes, le jeu choisi, qui est prêt et les grands écrans d'un salon, `relais.ts` le passage vers les jeux, `jeux.ts` la liste des jeux, `hub.ts` assemble. |
 | `atelier/` | Va chercher un jeu, le construit, remplace son conteneur. |
 | `public/` | Le site, sans étape de compilation. `ver.js` dessine les vers, `cadre.js` est ajouté dans la page de chaque jeu. |
 | `catalogue/` | Les adresses des quatre premiers jeux, et la fiche de ceux dont le dépôt n'a pas encore de dossier `hub/` (sinon c'est lui qui compte). |
@@ -34,7 +34,13 @@ Internet ── ton proxy HTTPS ── hub ──┬── jeu-apex-rush      un
 
 **Un salon est un lien.** Quatre lettres, donc devinables : c'est voulu, un salon n'a rien de secret, et les essais sont freinés. Vide, il quitte la mémoire mais son code et son classement restent trois mois après la dernière visite.
 
-**Un salon, un jeu, un bouton.** Le créateur du salon choisit, tout le monde joue, et la partie part quand chacun a dit « Prêt ». Pas de tables à ouvrir ni à rejoindre : personne ne se perd. C'est l'hôte. Seul lui arrête le jeu, et il emmène tout le monde. S'il quitte ou ferme sa page plus de cinq secondes, la partie continue et le plus ancien devient l'hôte, jusqu'à son retour.
+**Un salon, un jeu, un bouton.** Le maître du salon choisit, tout le monde joue, et la partie part quand chacun a dit « Je suis prêt ». Pas de tables à ouvrir ni à rejoindre : personne ne se perd. Seul le maître du salon arrête le jeu, et il emmène tout le monde. S'il quitte ou ferme sa page plus de cinq secondes, la partie continue et le plus ancien le remplace, jusqu'à son retour.
+
+**Le maître du salon est écrit dans la base** (`salons.createur`). Un vote ou un don de rôle y change le nom : l'ancien ne reprend pas sa place en revenant. Un vote à la fois, 45 secondes au plus ; il faut plus de la moitié de ceux qui sont connectés, et il s'arrête dès qu'il ne peut plus passer. Celui qui l'a proposé attend ensuite une minute.
+
+**Sortir quelqu'un vise l'appareil, pas la personne.** Sans compte, on ne peut pas faire mieux : avec une fenêtre privée, elle peut revenir. C'est fait pour les malentendus entre copains. La liste vit avec la salle, en mémoire.
+
+**L'écran prend la couleur du jeu.** `teinte()` dans `hub.js` part de `couleur` dans `jeu.json` et l'assombrit jusqu'à ce que le blanc se lise. Un nouveau jeu n'a rien d'autre à fournir que sa couleur et son image.
 
 **Le grand écran n'est pas un joueur.** Il se connecte au salon sans identité et ne peut que regarder. Seule exception : pendant un jeu à un seul écran, c'est lui qui montre la partie, l'arrête et annonce le résultat.
 

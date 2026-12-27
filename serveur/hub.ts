@@ -15,7 +15,9 @@ import { Salons } from "./salons.ts";
 
 const PUBLIC = join(import.meta.dirname, "..", "public");
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", webp: "image/webp", png: "image/png", jpg: "image/jpeg", svg: "image/svg+xml", woff2: "font/woff2" };
-const SITE = ["index.html", "hub.css", "hub.js", "salle.js", "ver.js", "qr.js", "musique.js", "admin.js", "cadre.js", "icone.svg", "bricolage.woff2"];
+const SITE = ["index.html", "hub.css", "hub.js", "ver.js", "qr.js", "musique.js", "admin.js", "cadre.js", "icone.svg", "lexend.woff2"];
+/** Ceux-là viennent de paquets npm. */
+const PAQUETS: Record<string, string> = { "qr.js": "qrcode-generator", "lexend.woff2": "@fontsource-variable/lexend/files/lexend-latin-wght-normal.woff2" };
 const GARDE = {
   "content-security-policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
   "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "cache-control": "no-cache",
@@ -30,7 +32,7 @@ export async function demarrer(r: Reglages) {
   const base = new Base(r.base), jeux = new Jeux(r.jeux, r.adresses), relais = new Relais(jeux), atelier = new Atelier(r.atelier ?? null, r.cleAtelier ?? "");
   // Le mot de passe admin se choisit avec ce code : écrit dans le journal au premier démarrage, ou fixé dans .env (utile aussi si on l'a oublié).
   let codeAdmin = r.codeAdmin ?? (base.adminPret ? null : randomBytes(5).toString("hex"));
-  const site = new Map(SITE.map((nom) => { const corps = readFileSync(nom === "qr.js" ? fileURLToPath(import.meta.resolve("qrcode-generator")) : join(PUBLIC, nom)), type = TYPES[nom.split(".").pop()!]; return [`/${nom === "index.html" ? "" : nom}`, { corps, type, zip: /text|svg/.test(type) ? gzipSync(corps) : null }]; }));
+  const site = new Map(SITE.map((nom) => { const corps = readFileSync(PAQUETS[nom] ? fileURLToPath(import.meta.resolve(PAQUETS[nom])) : join(PUBLIC, nom)), type = TYPES[nom.split(".").pop()!]; return [`/${nom === "index.html" ? "" : nom}`, { corps, type, zip: /text|svg/.test(type) ? gzipSync(corps) : null }]; }));
 
   // Change avec le site : une page ouverte avant une mise à jour sait qu'elle doit se recharger.
   const empreinte = createHash("sha256"); for (const [nom, p] of site) empreinte.update(nom).update(p.corps);
@@ -145,6 +147,7 @@ export async function demarrer(r: Reglages) {
     const sortie: Sortie = { envoyer: (m) => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < 1e6) ws.send(JSON.stringify(m)); }, couper: () => ws.close(4001) };
     const l: Ligne | null = joueur && { ...sortie, joueur };
     ws.vivant = true; ws.on("pong", () => (ws.vivant = true)); ws.on("error", () => ws.terminate());
+    if (l && salle.bloques.has(l.joueur.id)) return ws.close(4003);
     // On n'est que dans un salon à la fois.
     if (l) for (const autre of salons.ouverts.values()) if (autre !== salle) autre.chasser(l.joueur.id);
     if (!(l ? salle.entrer(l) : salle.allumer(sortie))) return ws.close(4002);

@@ -3,76 +3,63 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2c6e73">
+<meta name="theme-color" content="#28316b">
 <title>Le Hub</title>
 <link rel="icon" href="/icone.svg">
-<link rel="preload" href="/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/lexend.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/hub.css">
 </head>
 <body data-vue="attente">
 
 <main id="porte" class="porte">
-  <div class="bandes" aria-hidden="true"></div>
-  <div class="carte entree">
-    <h1>Le Hub</h1>
-    <p id="invite" hidden></p>
-    <form id="entree">
-      <label for="nom">Ton pseudo</label>
-      <input id="nom" name="nom" maxlength="12" autocomplete="nickname" autocapitalize="words" spellcheck="false" required>
-      <div id="look-entree" class="look"></div>
-      <p class="faute" id="faute" role="alert"></p>
-      <button class="fort" id="valider" value="creer">Créer un salon</button>
-    </form>
-    <form id="rejoindre" class="colle"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code à 4 lettres" aria-label="Code du salon" required><button>Rejoindre</button></form>
-  </div>
-  <nav class="portes"><button id="ouvrir-ecran">Ouvrir un salon sur grand écran</button><button data-admin>Admin</button></nav>
+  <form id="entree" class="entree">
+    <h1 id="titre-porte">On joue à quoi ?</h1>
+    <p id="invite"></p>
+    <label for="nom">Ton nom</label>
+    <input id="nom" name="nom" maxlength="12" autocomplete="nickname" autocapitalize="words" spellcheck="false" required>
+    <p class="faute" id="faute" role="alert"></p>
+    <button class="fort" id="valider">Créer un salon</button>
+  </form>
+  <div id="look-entree" class="look"></div>
+  <form id="rejoindre" class="rejoindre"><label for="code">Un ami a déjà un salon ?</label><div class="colle"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code à 4 lettres" required><button>Rejoindre</button></div></form>
+  <nav class="portes"><button id="ouvrir-ecran">Ouvrir un salon sur une télé</button><button data-admin>Admin</button></nav>
 </main>
 
-<div id="hall" class="hall">
-  <header class="barre">
-    <h1>Le Hub</h1>
-    <button id="inviter" class="fort">Inviter, salon <span data-code></span></button><span data-hote class="hote"></span>
-    <div class="outils">
-      <div class="son"><button id="musique" aria-pressed="false">Musique</button><input id="volume" type="range" min="0" max="100" aria-label="Volume de la musique"></div>
-      <button data-admin hidden>Gérer les jeux</button>
-      <button id="ouvrir-ver">Mon ver</button>
-      <button id="partir">Quitter le salon</button>
-      <button id="plein-salle">Plein écran</button>
-    </div>
-  </header>
-  <div class="salle">
+<main id="hall" class="hall">
+  <div id="image" class="image"></div>
+  <header class="haut"><p id="qui" class="qui"></p><button id="inviter">Inviter <b data-code></b></button><button data-menu class="tetes"><span id="tetes" aria-hidden="true"></span>Menu</button></header>
+  <section id="texte" class="texte" aria-live="polite"></section>
+  <section id="rayon" class="rayon-jeux" aria-label="Les jeux">
     <div class="onglets" role="group" aria-label="Sorte de jeux"><button data-onglet="chacun" aria-pressed="true">Chacun son écran</button><button data-onglet="commun" aria-pressed="false">Un seul écran</button></div>
-    <section id="scene" class="scene" aria-label="La salle">
-      <div id="piece" class="piece">
-        <div class="bandes" aria-hidden="true"></div>
-        <div class="lampes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-        <div id="bornes" class="bornes"></div>
-        <div id="sol" class="sol"></div>
-        <div id="gens" class="gens"></div>
-      </div>
-    </section>
-    <div class="gestes" role="group" aria-label="Gestes">
-      <button data-geste="salut">Saluer</button><button data-geste="saute">Sauter</button><button data-geste="danse">Danser</button><button data-geste="rire">Rire</button><button data-geste="coeur">Cœur</button>
-    </div>
-  </div>
-  <section id="panneau" class="carte panneau"></section>
-  <div class="cote">
-    <section class="carte affiche" aria-label="Rejoindre"><h2>Prends ton téléphone</h2><div data-qr></div><p>Scanne, ou va sur <b data-adresse></b> et tape</p><p class="grand-code" data-code></p></section>
-    <section class="carte scores" aria-label="Classement"><h2 id="titre-scores">Classement du salon</h2><ol id="scores"></ol></section>
-  </div>
-</div>
+    <div id="jeux" class="jeux-choix"></div>
+  </section>
+  <section id="bande" class="bande" aria-label="Les gens du salon"></section>
+  <aside class="venir" aria-label="Rejoindre"><div data-qr></div><p>Pour venir, scanne<br>ou va sur <b data-adresse></b></p><p class="grand-code" data-code></p></aside>
+</main>
 
 <div id="jeu" class="jeu" hidden>
   <header class="barre-jeu">
-    <button id="rejouer" class="fort">Rejouer</button><button id="retour">Changer de jeu</button><button id="sortir">Quitter</button>
-    <b id="nom-jeu"></b><span data-hote class="hote"></span><span class="venir">Pour jouer aussi : <b data-adresse></b>, code <b data-code></b></span><span id="joueurs-jeu" class="joueurs-jeu"></span><span id="sans-ecran" class="alerte" hidden>Le grand écran est éteint</span><span id="manche" role="status"></span>
-    <button id="plein">Plein écran</button>
+    <button data-menu>Menu</button><b id="nom-jeu"></b><span class="venir-jeu">Pour jouer aussi : <b data-adresse></b>, code <b data-code></b></span><span id="sans-ecran" class="alerte" hidden>La télé est éteinte</span><span id="manche" role="status"></span>
+    <button id="rejouer" class="fort" hidden>Rejouer</button><button id="retour" hidden>Changer de jeu</button><button data-plein>Plein écran</button>
   </header>
   <div id="cadre" class="cadre"><p class="charge">Chargement du jeu…</p></div>
 </div>
 
+<section id="vote" class="vote" role="region" aria-label="Vote" aria-live="polite" hidden></section>
 <div id="coupure" class="coupure" hidden><p></p><button class="fort">Reprendre ici</button></div>
 <div id="avis" class="avis" role="status" aria-live="polite"></div>
+
+<dialog id="menu" class="menu" aria-label="Menu">
+  <button data-ferme class="fort" id="continuer">Fermer le menu</button>
+  <div id="menu-jeu"></div>
+  <section><h2>Les gens du salon</h2><div id="menu-gens"></div></section>
+  <section><h2 id="titre-scores">Classement du salon</h2><ol id="scores" class="scores"></ol></section>
+  <section class="reste">
+    <div class="son"><button id="musique" aria-pressed="false">Musique</button><input id="volume" type="range" min="0" max="100" aria-label="Volume de la musique"></div>
+    <button id="ouvrir-ver">Mon ver et mon nom</button><button data-plein>Plein écran</button><button id="sur-tele">Afficher sur une télé</button><button data-admin hidden>Gérer les jeux</button>
+    <button id="partir" class="danger">Quitter le salon</button>
+  </section>
+</dialog>
 <dialog id="ver" class="carte"></dialog>
 <dialog id="invitation" class="carte"></dialog>
 <dialog id="admin" class="carte large"></dialog>

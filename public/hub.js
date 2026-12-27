@@ -1,6 +1,5 @@
 import { musique } from "/musique.js";
-import { Personnages } from "/salle.js";
-import { auHasard, habiller } from "/ver.js";
+import { auHasard, dessiner, habiller } from "/ver.js";
 import qrcode from "/qr.js";
 
 const $ = (id) => document.getElementById(id);
@@ -26,7 +25,6 @@ export const demander = (texte, oui) => new Promise((ok) => {
 
 /** « ecran » : cette page montre le salon à tout le monde, sans y jouer. */
 let moi = null, etat = null, ws = null, essais = 0, salon = null, ecran = false, choix = null, estAdmin = false, admin = null, debut = null;
-const gens = new Personnages($("gens"), $("piece"), $("sol"), $("bornes"));
 const dire = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 
 // --- Où on est : / l'accueil, /s/CODE un salon, /e/CODE le même sur un grand écran
@@ -36,22 +34,23 @@ addEventListener("popstate", () => void situer());
 // Une page quittée peut rester en réserve dans le navigateur, connexion ouverte : on la ferme, et on repart à neuf si elle revient.
 addEventListener("pagehide", () => { if (ws) { ws.onclose = null; ws.close(); } fermerCadre(); });
 addEventListener("pageshow", (ev) => { if (ev.persisted) location.reload(); });
+const grandEcran = () => document.documentElement.classList.toggle("tele", ecran);
 async function situer() {
   const [, quoi, code] = /^\/([se])\/([a-z]{4})$/i.exec(location.pathname) ?? [];
-  deconnecter(); salon = code?.toUpperCase() ?? null; ecran = quoi === "e"; document.body.classList.toggle("grand", ecran);
-  if (salon && !(await api(`salon?code=${salon}`).catch((x) => (avis(x.message), null)))) { history.replaceState(null, "", "/"); salon = null; ecran = false; document.body.classList.remove("grand"); }
+  deconnecter(); salon = code?.toUpperCase() ?? null; ecran = quoi === "e"; grandEcran();
+  if (salon && !(await api(`salon?code=${salon}`).catch((x) => (avis(x.message), null)))) { history.replaceState(null, "", "/"); salon = null; ecran = false; grandEcran(); }
   if (salon && (ecran || moi)) return connecter();
   accueil();
 }
 function accueil() {
-  document.body.dataset.vue = "porte"; $("invite").hidden = !salon; $("invite").textContent = salon ? `On t'attend dans le salon ${salon}.` : "";
-  $("valider").textContent = salon ? `Entrer dans le salon ${salon}` : "Créer un salon"; $("rejoindre").hidden = !!salon; $("faute").textContent = "";
+  document.body.dataset.vue = "porte"; $("titre-porte").textContent = salon ? "On t'attend !" : "On joue à quoi ?"; $("invite").textContent = salon ? `Tu arrives dans le salon ${salon}. Dis-nous juste ton nom.` : "Crée un salon, invite tes amis, et choisissez un jeu ensemble.";
+  $("valider").textContent = salon ? "Entrer dans le salon" : "Créer un salon"; $("rejoindre").hidden = !!salon; document.querySelector(".portes").hidden = !!salon; $("faute").textContent = "";
   if (moi && !$("nom").value) $("nom").value = moi.nom; if (!moi) $("nom").focus({ preventScroll: true });
 }
 /** Le pseudo et le ver sont enregistrés, puis on entre. */
 async function entrerDans(trouver) {
-  const boutons = document.querySelectorAll(".entree button"); $("faute").textContent = "";
-  if (!$("nom").value.trim()) { $("faute").textContent = "Choisis d'abord un pseudo."; return $("nom").focus(); }
+  const boutons = document.querySelectorAll("#porte button"); $("faute").textContent = "";
+  if (!$("nom").value.trim()) { $("faute").textContent = "Écris d'abord ton nom, juste au-dessus."; return $("nom").focus(); }
   boutons.forEach((b) => (b.disabled = true));
   try { const code = await trouver(); ({ moi } = await api("moi", { nom: $("nom").value, look: neuf.look })); sonner(); garde.ecrire("salon", code); if (salon === code) connecter(); else aller(`/s/${code}`); }
   catch (x) { $("faute").textContent = x.message; } finally { boutons.forEach((b) => (b.disabled = false)); }
@@ -59,25 +58,24 @@ async function entrerDans(trouver) {
 $("entree").onsubmit = (ev) => { ev.preventDefault(); void entrerDans(async () => salon ?? (await api("salon", {})).code); };
 $("rejoindre").onsubmit = (ev) => { ev.preventDefault(); void entrerDans(async () => (await api(`salon?code=${encodeURIComponent($("code").value.trim())}`)).code); };
 $("ouvrir-ecran").onclick = async () => { try { const { code } = await api("salon", {}); sonner(); aller(`/e/${code}`); } catch (x) { avis(x.message); } };
-$("partir").onclick = () => { if (ecran) return aller("/"); dire({ t: "partir" }); aller("/"); };
 
 // --- Inviter : le lien, le code, et un carré à scanner
 const localement = /^(localhost|127\.|\[::1\])/.test(location.host);
 function qr(texte) { const q = qrcode(0, "M"); q.addData(texte); q.make(); return `<div class="qr">${q.createSvgTag({ cellSize: 4, margin: 8, scalable: true })}</div>`; }
 const lienSalon = () => `${location.origin}/s/${salon}`;
-async function copier(texte, bouton) { try { await navigator.clipboard.writeText(texte); const avant = bouton.textContent; bouton.textContent = "Lien copié"; setTimeout(() => (bouton.textContent = avant), 1800); } catch { avis("Copie le lien à la main, juste au-dessus."); } }
+async function copier(texte, bouton) { try { await navigator.clipboard.writeText(texte); const avant = bouton.textContent; bouton.textContent = "Lien copié"; setTimeout(() => (bouton.textContent = avant), 1800); } catch { avis("Copie le lien à la main, juste à côté."); } }
 $("inviter").onclick = () => {
   const d = $("invitation"), lien = lienSalon();
   d.innerHTML = `<div class="tete"><h2>Inviter dans le salon ${salon}</h2><button data-ferme>Fermer</button></div>
     <section><p>Envoie ce lien à tes amis. Il marche aussi les prochaines fois : gardez-le, c'est votre salon.</p><div class="colle"><input readonly value="${e(lien)}" aria-label="Lien du salon"><button class="fort" data-copie>Copier le lien</button></div>${navigator.share ? '<button data-partage>Partager…</button>' : ""}</section>
     <section class="scan">${qr(lien)}<div><h3>Sur place</h3><p>On scanne avec son téléphone, ou on tape <b>${salon}</b> sur ${e(location.host)}.</p>${localement ? '<p class="faute">Cette adresse ne marche que sur cet ordinateur. Ouvre le Hub avec son vrai nom pour inviter.</p>' : ""}</div></section>
-    <section><h3>Sur une télé ou un beamer</h3><p>Le salon s'affiche en grand, avec le carré à scanner. C'est là que se jouent les jeux à un seul écran.</p><button data-ecran>Afficher sur grand écran</button></section>`;
+    <section><h3>Sur une télé ou un beamer</h3><p>Le salon s'affiche en grand, avec le carré à scanner. C'est là que se jouent les jeux à un seul écran.</p><button data-ecran>Afficher sur une télé</button></section>`;
   d.onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; if ("ferme" in b.dataset) d.close(); if ("copie" in b.dataset) void copier(lien, b); if ("partage" in b.dataset) navigator.share({ title: "Le Hub", text: `On joue dans le salon ${salon}`, url: lien }).catch(() => {}); if ("ecran" in b.dataset) { open(`/e/${salon}`, "_blank"); d.close(); } };
   d.showModal();
 };
 
 // --- Le temps réel
-function deconnecter() { clearTimeout(connecter.plusTard); if (ws) { ws.onclose = null; ws.close(); ws = null; } etat = null; fermerCadre(); coupure(null); musique.enJeu(false); }
+function deconnecter() { clearTimeout(connecter.plusTard); if (ws) { ws.onclose = null; ws.close(); ws = null; } etat = null; fermerCadre(); coupure(null); musique.enJeu(false); $("vote").hidden = true; document.body.removeAttribute("style"); if ($("menu").open) $("menu").close(); }
 function connecter() {
   deconnecter(); const u = new URL(`/temps-reel?${ecran ? "ecran" : "salon"}=${salon}`, location.href); u.protocol = u.protocol.replace("http", "ws"); const s = (ws = new WebSocket(u));
   s.onopen = () => { essais = 0; coupure(null); };
@@ -85,6 +83,7 @@ function connecter() {
   s.onclose = async (ev) => {
     if (ws !== s) return; ws = null;
     if (ev.code === 4001) return ailleurs();
+    if (ev.code === 4003) { sortir(); return avis("Tu ne peux plus entrer dans ce salon : demande au maître du salon."); }
     if (ev.code === 4002) return coupure("Ce salon est plein. Réessaie dans un moment.", true);
     // Le serveur a redémarré, ou ce joueur n'existe plus ?
     const r = await api("moi").catch(() => null);
@@ -101,84 +100,175 @@ function sortir() { aller("/"); }
 export function perimee(version) { if (!version || !debut?.version || version === debut.version) return false; try { if (sessionStorage.getItem("version") === version) return false; sessionStorage.setItem("version", version); } catch { return false; } return true; }
 function recevoir(m) {
   if (m.t === "salle") return perimee(m.version) ? location.reload() : montrer(m);
-  if (m.t === "bouge") return gens.bouger(m.qui, m.x, m.y);
-  if (m.t === "geste") return gens.gestuer(m.qui, m.quoi);
+  if (m.t === "geste") return gestuer(m.qui, m.quoi);
   if (m.t === "fiche") return ouvrirCadre(m.partie, m.session);
-  if (m.t === "erreur") return avis(m.texte);
-  if (m.t === "dehors") return sortir();
+  if (m.t === "erreur" || m.t === "avis") return avis(m.texte);
+  if (m.t === "dehors") { sortir(); if (m.par) avis(`${m.par} t'a sorti du salon.${m.bloque ? "" : " Tu peux revenir avec le code."}`); }
 }
 
-// --- La salle
-const present = (id) => etat.gens.find((g) => g.id === id), jeuDe = (slug) => etat.jeux.find((j) => j.slug === slug), suisChef = () => !ecran && etat?.chef === moi?.id, nomChef = () => present(etat.chef)?.nom ?? "l'hôte", badge = (id) => (id === etat.chef ? ` <span class="hote">👑 hôte</span>` : "");
+// --- Le salon
+const present = (id) => etat.gens.find((g) => g.id === id), jeuDe = (slug) => etat.jeux.find((j) => j.slug === slug), suisChef = () => !ecran && etat?.chef === moi?.id, nomChef = () => present(etat.chef)?.nom ?? "Quelqu'un";
+const COURONNE = '<svg class="couronne" viewBox="0 0 20 16" role="img" aria-label="maître du salon"><path d="M2 14V3l4.500 4L10 1l3.500 6L18 3v11z"/></svg>', COCHE = '<svg class="coche" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10.500l5 5L17 5"/></svg>';
+/** « Léo, Mamie et Tom ». Au-delà de trois, on compte. */
+const liste = (noms) => { const l = noms.length > 3 ? [...noms.slice(0, 2), `${noms.length - 2} autres`] : noms; return l.length < 2 ? (l[0] ?? "") : `${l.slice(0, -1).join(", ")} et ${l.at(-1)}`; };
+const gagnants = (b) => { const l = b.liste.filter((r) => r.rang === 1).map((r) => r.nom); return l.length > 1 ? `Égalité entre ${liste(l)} !` : `${l[0]} gagne !`; };
+/** La couleur du jeu, un peu plus vive, puis assombrie juste ce qu'il faut pour que le texte blanc se lise toujours. */
+function teinte(hex, clair) {
+  let c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255); const gris = Math.min(...c) * 0.7; c = c.map((v) => v - gris); const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), lum = () => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  while (lum() > clair) for (let i = 0; i < 3; i++) c[i] *= 0.96;
+  return `rgb(${c.map((v) => Math.round(v * 255)).join(" ")})`;
+}
 const image = (j) => (j.vignette ? `background-image:url(/jeux/${j.slug}/${j.vignette})` : "");
+const ver = (g, plus = "") => `<span class="ver${g.la ? "" : " absent"}" data-ver="${g.id}">${dessiner(g.look)}${plus}</span>`;
+
+/** Le jeu qu'on regarde : le sien si on a touché une image, sinon celui du maître du salon. */
+let vise = null, onglet = "chacun";
+function regarde() {
+  if (etat.table) return jeuDe(etat.table.slug) ?? null;
+  const j = jeuDe(vise ?? etat.regarde); return j?.ecran === onglet ? j : (etat.jeux.find((x) => x.ecran === onglet) ?? null);
+}
+function viser(slug) { if (vise === slug) return; vise = slug; if (suisChef()) dire({ t: "regarder", slug }); afficher(); }
+
 function montrer(m) {
   const avant = etat; etat = m; if (!ecran) moi = m.moi;
   if (avant) {
     if (m.gens.length > avant.gens.length) musique.son("arrive"); else if (m.gens.length < avant.gens.length) musique.son("parti");
     if (m.table && m.table.slug !== avant.table?.slug && !m.table.enJeu) musique.son("table");
-    if (avant.chef && m.chef && avant.chef !== m.chef) avis(suisChef() ? `👑 Tu es maintenant l'hôte ! ${m.partie ? "La partie continue." : "C'est toi qui choisis le jeu."}` : `👑 ${nomChef()} est maintenant l'hôte.${m.partie ? " La partie continue." : ""}`);
-    if (avant.partie && !m.partie && !quitteExpres) avis(m.table ? "La partie est terminée. Clique sur « Prêt » pour rejouer !" : `La partie est terminée. ${nomChef()} choisit un autre jeu.`);
+    if (avant.chef && m.chef && avant.chef !== m.chef) avis(suisChef() ? `Tu es maintenant le maître du salon. ${m.partie ? "La partie continue." : "C'est toi qui choisis le jeu."}` : `${nomChef()} est maintenant le maître du salon.${m.partie ? " La partie continue." : ""}`);
+    if (avant.partie && !m.partie && !quitteExpres) avis(m.table && m.table.slug !== avant.table.slug ? `On change de jeu : ${jeuDe(m.table.slug)?.nom} !` : m.table ? "La partie est terminée." : `${nomChef()} choisit un autre jeu.`);
   }
+  // Un jeu vient d'être choisi ou quitté : on oublie ce qu'on regardait de son côté.
+  if (avant?.table?.slug !== m.table?.slug) { regle = null; vise = m.table?.slug && suisChef() ? m.table.slug : null; const j = jeuDe(m.table?.slug); if (j) onglet = j.ecran; }
+  if (!vise && m.regarde && m.regarde !== avant?.regarde) onglet = jeuDe(m.regarde).ecran;
   quitteExpres = false;
   if (!m.partie) fermerCadre(); else if (cadre?.id !== m.partie.id) { if (attendue !== m.partie.id) { attendue = m.partie.id; dire({ t: "entrer" }); } } else majCadre(m.partie);
-  document.body.dataset.vue = m.partie ? "jeu" : "salle"; document.body.classList.toggle("choisi", !!m.table); musique.enJeu(!!m.partie);
-  document.querySelectorAll("[data-code]").forEach((x) => (x.textContent = salon));
-  bornes(); placer(); document.querySelectorAll("[data-hote]").forEach((x) => { x.textContent = !m.chef ? "" : suisChef() ? "👑 Tu es l'hôte" : `👑 Hôte : ${nomChef()}`; x.classList.toggle("moi", suisChef()); }); if (ecran) affiche(); else panneau();
-  const cleScores = `${m.table?.slug} ${m.table?.bilan?.cle}`; if (cleScores !== montrer.scores || !avant) { montrer.scores = cleScores; scores(); }
+  document.body.dataset.vue = m.partie ? "jeu" : "salle"; musique.enJeu(!!m.partie);
+  afficher(); voter(); if ($("menu").open) menu();
 }
-/** Ceux qui sont prêts attendent devant la borne. */
-function placer() { const t = etat.table; gens.majour(etat.gens, t ? [{ id: t.slug, slug: t.slug, places: t.enJeu ? t.places : t.prets.map((id) => ({ id })) }] : [], moi?.id, etat.chef); }
-function affiche() { const a = document.querySelector("[data-qr]"); if (a.dernier !== salon) { a.dernier = salon; a.innerHTML = qr(lienSalon()); document.querySelectorAll("[data-adresse]").forEach((x) => (x.textContent = location.host)); if (localement) avis("Ouvre le Hub avec son vrai nom, pas « localhost » : sinon les téléphones ne le trouveront pas."); } }
-/** Les deux sortes de jeux, chacune dans son onglet. Le grand écran montre tout. */
-let onglet = "chacun", jeuVu = null;
-function montrerOnglet(quoi) { onglet = quoi; document.querySelectorAll("[data-onglet]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.onglet === quoi)); }
-document.querySelectorAll("[data-onglet]").forEach((b) => (b.onclick = () => { montrerOnglet(b.dataset.onglet); bornes(); placer(); }));
-function bornes() {
-  // Le jeu choisi se montre dans son onglet.
-  const t = etat.table; if (t?.slug !== jeuVu) { jeuVu = t?.slug; if (t) montrerOnglet(jeuDe(t.slug)?.ecran ?? "chacun"); }
-  const jeux = etat.jeux.filter((j) => ecran || j.ecran === onglet);
-  peindre($("bornes"), (jeux.length || onglet === "chacun" ? "" : `<p class="vide">Pas encore de jeu à un seul écran.</p>`) + jeux.map((j, i) => {
-    const ici = t?.slug === j.slug, joue = ici && t.enJeu, n = ici ? (joue ? t.places : t.prets).length : 0;
-    return `<button class="borne${joue ? " joue" : ""}${j.enLigne ? "" : " arret"}" data-slug="${j.slug}" data-cle="b-${j.slug}" style="--c:${j.couleur};--d:-${i * 1.3}s" aria-pressed="${ici}"><span class="enseigne">${e(j.nom)}</span><span class="ecran" style="${image(j)}">${j.vignette ? "" : e(j.nom[0])}</span><span class="boutons" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="monde">${!j.enLigne ? "En pause" : joue ? `${n} ${n > 1 ? "jouent" : "joue"}` : ici ? `${n} sur ${etat.gens.length} prêt${n > 1 ? "s" : ""}` : ""}</span></button>`;
-  }).join("") + (estAdmin && !ecran ? `<button class="borne ajout" id="ajout" data-cle="ajout">Ajouter un jeu</button>` : ""));
+function afficher() {
+  const t = etat.table, j = regarde(), hall = $("hall"), vide = ecran && !etat.gens.length;
+  hall.classList.toggle("choisi", !!t); hall.classList.toggle("vide", vide);
+  document.body.style.setProperty("--fond", vide || !j ? "" : teinte(j.couleur, 0.05)); document.body.style.setProperty("--vif", vide || !j ? "" : teinte(j.couleur, 0.115));
+  document.querySelectorAll("[data-code]").forEach((x) => (x.textContent = salon)); document.querySelectorAll("[data-adresse]").forEach((x) => (x.textContent = location.host));
+  peindre($("image"), j ? `<div style="${image(j)}">${j.vignette ? "" : e(j.nom[0])}</div>` : "");
+  peindre($("qui"), vide ? "" : t ? e(j?.nom ?? t.slug) : `${COURONNE}<span>${suisChef() ? "À toi de choisir le jeu" : `${e(nomChef())} choisit le jeu`}</span>`);
+  peindre($("tetes"), etat.gens.slice(0, 6).map((g) => dessiner(g.look)).join(""));
+  if (ecran) { const q = document.querySelector("[data-qr]"); if (q.dernier !== salon) { q.dernier = salon; q.innerHTML = qr(lienSalon()); if (localement) avis("Ouvre le Hub avec son vrai nom, pas « localhost » : sinon les téléphones ne le trouveront pas."); } }
+  peindre($("texte"), vide ? `<h1>Prenez vos téléphones</h1><p>Scannez le carré avec l'appareil photo, ou allez sur <b>${e(location.host)}</b> et tapez le code. Le premier arrivé choisit le jeu.</p>` : t ? preparer(t, j) : choisir(j));
+  if (t) peindre($("bande"), bande(t)); else rayon();
 }
-$("bornes").onclick = (ev) => {
-  const b = ev.target.closest(".borne"); if (!b || ecran) return; if (b.id === "ajout") return ouvrirAdmin();
-  if (!suisChef()) return avis(`C'est l'hôte, ${nomChef()}, qui choisit le jeu.`);
-  dire({ t: "choisir", slug: b.dataset.slug }); scrollTo(0, 0);
-};
 
 const doigt = matchMedia("(pointer: coarse)").matches;
-const comment = (j) => (j.ecran === "commun" ? "Un seul écran : le jeu est sur la télé, ton téléphone est la manette." : doigt && !j.telephone ? "Prévu pour un ordinateur, avec clavier et souris." : "Chacun joue sur son écran.");
-function panneau() {
-  const t = etat.table, chef = suisChef(), seul = etat.gens.length < 2, inviter = `<button data-fait="inviter"${chef && seul && !t ? ' class="fort"' : ""}>Inviter des amis</button>`;
-  if (!t) return peindre($("panneau"), chef ? `<h2>Choisis un jeu</h2><p>Tu es l'hôte. Clique sur une borne : tout le salon y jouera.</p><p class="rangee">${inviter}</p>` : `<h2>${e(nomChef())} choisit le jeu</h2><p>${e(nomChef())} est l'hôte du salon. Attends un instant, tu n'as rien à faire.</p>`);
-  const j = jeuDe(t.slug), pret = t.prets.includes(moi.id), attendus = etat.gens.filter((g) => !t.prets.includes(g.id) && g.id !== moi.id).map((g) => g.nom);
-  const bilan = t.bilan ? `<section><h3>Dernière manche</h3><ol class="assis">${t.bilan.liste.map((r) => `<li><span class="point" style="--c:${r.couleur}"></span><b>${r.rang}. ${e(r.nom)}</b>${r.score === null ? "" : `<span>${Math.round(r.score * 100) / 100}</span>`}</li>`).join("")}</ol></section>` : "";
-  const faire = t.enJeu ? `<b>Partie en cours</b>${t.fermee ? `<span class="note">${e(t.fermee)} Tu joueras la prochaine.</span>` : `<button class="fort lancer" data-fait="pret" data-cle="pret">Rejoindre la partie</button>`}`
-    : `${pret ? `<p class="pret">Tu es prêt !</p>` : `<button class="fort lancer" data-fait="pret" data-cle="pret">${seul && !t.blocage ? "Jouer tout seul" : "Prêt"}</button>`}<span class="note">${e(t.blocage ?? (attendus.length ? `On attend ${attendus.join(", ")}.` : seul ? "Tes amis arrivent ? Attends-les avant de cliquer." : pret ? "C'est parti…" : "On n'attend plus que toi !"))}</span>${chef && pret && attendus.length ? `<button data-fait="commencer">Commencer sans ${attendus.length > 2 ? `les ${attendus.length} autres` : e(attendus.join(" et "))}</button>` : ""}${seul ? inviter : ""}`, changer = chef ? `<button data-fait="salle">Changer de jeu</button>` : "";
-  peindre($("panneau"), `<div class="fiche" style="--c:${j?.couleur}"><div class="image" style="${j ? image(j) : ""}"></div><div><h2>${e(j?.nom ?? t.slug)}</h2><p>${e(j?.description)}</p>${j ? `<p class="note">${j.max > 1 ? `Jusqu'à ${j.max} joueurs` : "1 joueur"}${j.duree ? `, ${e(j.duree)}` : ""}. ${comment(j)}</p>` : ""}</div><div class="faire">${faire}${changer}</div></div>
-    <div class="deux"><ol class="assis">${etat.gens.map((g) => `<li><span class="point" style="--c:${g.look.couleur}"></span><b>${e(g.nom)}${badge(g.id)}</b><span class="note">${!g.la ? "déconnecté" : t.enJeu ? (t.places.some((p) => p.id === g.id) ? "en jeu" : "dans la salle") : t.prets.includes(g.id) ? "prêt" : "pas encore prêt"}</span></li>`).join("")}</ol>
-    ${j?.options.length && !t.enJeu ? `<div class="reglages">${j.options.map((o) => `<label>${e(o.nom)}<select data-option="${e(o.id)}" data-cle="o-${e(o.id)}" ${chef ? "" : "disabled"}>${o.choix.map((c) => `<option value="${e(c.valeur)}" ${t.options[o.id] === c.valeur ? "selected" : ""}>${e(c.nom)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}${bilan}</div>`);
+const faits = (j) => `${j.duree ? `${e(j.duree)}, ` : ""}${j.max > 1 ? `jusqu'à ${j.max} joueurs` : "1 joueur"}. ${j.ecran === "commun" ? "Sur la télé, avec les téléphones comme manettes" : j.telephone ? "Ordinateur ou téléphone" : "Ordinateur"}.`;
+const majuscule = (x) => x[0].toUpperCase() + x.slice(1), titre = (x) => `<h1 style="--n:${x.length < 17 ? Math.max(9, x.length) : 1.35 * Math.max(8, ...x.split(" ").map((m) => m.length))}">${e(x).replace(/ ([?!:])/g, "\u00a0$1")}</h1>`;
+/** Ce qui peut coincer avec ce jeu, dit avant de le choisir. */
+function souci(j) {
+  const n = etat.gens.length;
+  if (!j.enLigne) return "Ce jeu redémarre, un instant.";
+  if (j.ecran === "commun" && !etat.ecrans) return "Il lui faut une télé ou un beamer : ouvre le menu, puis « Afficher sur une télé ».";
+  if (n > j.max) return `Vous êtes ${n} : ${n - j.max > 1 ? `${n - j.max} personnes devront` : "quelqu'un devra"} regarder.`;
+  return !ecran && doigt && !j.telephone && j.ecran === "chacun" ? "Ce jeu est prévu pour un ordinateur, avec clavier et souris." : "";
 }
-$("panneau").onclick = (ev) => {
-  const f = ev.target.closest("[data-fait]")?.dataset.fait; if (!f) return;
-  if (f === "inviter") return $("inviter").click();
-  if (f === "salle") return etat.table?.enJeu ? void sortirDuJeu("salle") : dire({ t: "salle" });
-  musique.son("table"); dire({ t: f });
+/** On n'a pas encore de jeu : le maître du salon choisit, les autres disent leur envie. */
+function choisir(j) {
+  if (!j) return `${titre(onglet === "commun" ? "Bientôt ici" : "Aucun jeu")}<p>${onglet === "commun" ? "Il n'y a pas encore de jeu à un seul écran. Le jeu sera sur la télé, et les téléphones serviront de manettes." : estAdmin ? "Ajoute le premier depuis le menu, « Gérer les jeux »." : "L'admin doit d'abord en ajouter un."}</p>`;
+  const s = souci(j), envie = !ecran && present(moi.id)?.envie === j.slug, seul = etat.gens.length < 2;
+  return `${titre(j.nom)}<p>${e(j.description)}</p><p class="faits">${majuscule(faits(j))}</p>${s ? `<p class="souci">${s}</p>` : ""}${ecran ? "" : `<div class="rangee">${suisChef() ? `<button class="fort" data-fait="choisir" data-cle="agir" ${j.enLigne ? "" : "disabled"}>Jouer à ${e(j.nom)}</button>${seul ? '<button data-fait="inviter">Inviter des amis</button>' : ""}` : `<button class="fort" data-fait="envie" data-cle="agir" aria-pressed="${envie}">${envie ? "Je n'ai plus envie de celui-ci" : "J'ai envie de celui-ci"}</button>`}</div>${suisChef() ? "" : `<p class="note">${envie ? `${e(nomChef())} voit ton ver posé sur ce jeu.` : `Touche les images pour découvrir les jeux. ${e(nomChef())} décide.`}</p>`}`}`;
+}
+/** Le jeu dont le maître du salon a ouvert les réglages. */
+let regle = null;
+/** Le jeu est choisi : une phrase dit ce qu'on attend, et de qui. */
+function preparer(t, j) {
+  const chef = suisChef(), la = ecran ? null : moi.id, pret = t.prets.includes(la), passe = t.passe.includes(la), attendus = etat.gens.filter((g) => !t.prets.includes(g.id) && !t.passe.includes(g.id)), autres = attendus.filter((g) => g.id !== la).map((g) => g.nom), moiAussi = attendus.some((g) => g.id === la), seul = etat.gens.length < 2;
+  const changer = chef ? '<button data-fait="salle" data-cle="salle">Changer de jeu</button>' : "";
+  if (t.enJeu) return `${titre("La partie est en cours")}<p>${ecran ? `Pour jouer aussi, scanne le carré.` : t.fermee ? `${e(t.fermee)} Tu joueras la prochaine.` : "Tu peux encore entrer."}</p>${ecran ? "" : `<div class="rangee">${t.fermee ? "" : '<button class="fort" data-fait="pret" data-cle="agir">Rejoindre la partie</button>'}${changer}</div>`}`;
+  const bilan = t.bilan && !t.prets.length, phrase = t.blocage && !moiAussi ? (etat.gens.length - t.passe.length > j?.max ? "Qui regarde cette fois ?" : "Pas encore possible") : bilan ? gagnants(t.bilan) : !attendus.length ? "C'est parti…" : moiAussi ? (autres.length && t.prets.length ? `On n'attend plus que toi et ${autres.length > 2 ? `${autres.length} autres` : liste(autres)}` : t.prets.length ? "On n'attend plus que toi" : "Prêt à jouer ?") : `On attend ${liste(autres)}`;
+  const suite = t.blocage ? `<p class="souci">${e(t.blocage)}</p>` : `<p>${bilan ? "Pour rejouer, dites que vous êtes prêts." : passe ? "Tu regardes cette fois. Tu peux changer d'avis." : pret ? "Tu es prêt. Ça démarre tout seul quand tout le monde l'est." : seul && !ecran ? "Tu peux jouer seul, ou attendre tes amis." : "Ça démarre tout seul quand tout le monde est prêt."}</p>`;
+  const options = j?.options.length ? (chef && regle === j.slug ? `<div class="reglages">${j.options.map((o) => `<label>${e(o.nom)}<select data-option="${e(o.id)}" data-cle="o-${e(o.id)}">${o.choix.map((c) => `<option value="${e(c.valeur)}" ${t.options[o.id] === c.valeur ? "selected" : ""}>${e(c.nom)}</option>`).join("")}</select></label>`).join("")}</div>` : `<p class="faits">${j.options.map((o) => `${e(o.nom)}\u00a0: ${e(o.choix.find((c) => c.valeur === t.options[o.id])?.nom)}`).join(", ")}${chef ? ' <button data-fait="regler" data-cle="regler">Changer les réglages</button>' : ""}</p>`) : "";
+  return `${titre(phrase)}${suite}${!ecran && !pret && !bilan && j && regle !== j.slug ? `<p class="note">${e(j.description)}</p>` : ""}${options}${ecran ? "" : `<div class="rangee">${pret ? "" : `<button class="fort" data-fait="pret" data-cle="agir">${bilan ? "Rejouer" : passe ? "Finalement, je joue" : seul && !t.blocage ? "Jouer tout seul" : "Je suis prêt"}</button>`}${seul ? '<button data-fait="inviter">Inviter des amis</button>' : passe ? "" : '<button data-fait="passer" data-cle="passer">Je regarde cette fois</button>'}${chef && t.prets.length && autres.length ? `<button data-fait="commencer">Commencer sans ${autres.length > 2 ? `les ${autres.length} autres` : e(liste(autres))}</button>` : ""}${changer}</div>`}`;
+}
+/** Les vers du salon, en rang : grands quand ils sont prêts. */
+function bande(t) {
+  const rang = (g) => (t.bilan && !t.prets.length ? t.bilan.liste.find((r) => r.id === g.id) : null), etatDe = (g) => { const r = rang(g); return !g.la ? ["loin", "déconnecté"] : t.enJeu ? (t.places.some((p) => p.id === g.id) ? ["pret", "joue"] : ["", "ne joue pas"]) : t.passe.includes(g.id) ? ["", "regarde"] : t.prets.includes(g.id) ? ["pret", `${COCHE}prêt`] : r ? [r.rang === 1 ? "pret" : "", `${r.rang === 1 ? "1er" : `${r.rang}e`}${r.score === null ? "" : `, ${Math.round(r.score * 100) / 100}`}`] : ["", "pas encore"]; };
+  return etat.gens.map((g) => { const [c, mot] = etatDe(g); return `<button class="${c}" data-gens="${g.id}" data-cle="g-${g.id}"><b>${g.id === etat.chef ? COURONNE : ""}${e(g.nom)}</b><small>${mot}</small>${ver(g)}</button>`; }).join("");
+}
+/** Le rayon : une image par jeu. Les vers sont posés sur celui qui leur fait envie. */
+function rayon() {
+  const ici = regarde(); document.querySelectorAll("[data-onglet]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.onglet === onglet));
+  peindre($("jeux"), etat.jeux.filter((j) => j.ecran === onglet).map((j) => { const l = etat.gens.filter((g) => g.envie === j.slug); return `<button class="${j.enLigne ? "" : "arret"}" data-slug="${j.slug}" data-cle="j-${j.slug}" aria-pressed="${ici?.slug === j.slug}"${l.length ? ` aria-label="${e(j.nom)}, envie de ${e(liste(l.map((g) => g.nom)))}"` : ""}><span class="poses">${l.slice(0, 5).map((g) => ver(g)).join("")}${l.length > 5 ? `<b>+${l.length - 5}</b>` : ""}</span><span class="vignette" style="--c:${teinte(j.couleur, 0.115)};${image(j)}">${j.vignette ? "" : e(j.nom[0])}</span><span class="nom">${e(j.nom)}${etat.regarde === j.slug && !suisChef() ? COURONNE : ""}</span></button>`; }).join("") + (estAdmin && !ecran ? '<button class="ajout" id="ajout" data-cle="ajout"><span class="vignette">+</span><span class="nom">Ajouter un jeu</span></button>' : ""));
+  if (rayon.vu !== ici?.slug) { rayon.vu = ici?.slug; const b = document.querySelector("#jeux [aria-pressed=true]"), r = $("jeux"); if (b) r.scrollTo({ left: b.offsetLeft - (r.clientWidth - b.offsetWidth) / 2, behavior: "smooth" }); }
+}
+document.querySelectorAll("[data-onglet]").forEach((b) => (b.onclick = () => { if (ecran || onglet === b.dataset.onglet) return; onglet = b.dataset.onglet; vise = null; const j = etat.jeux.find((x) => x.ecran === onglet); if (j) viser(j.slug); else afficher(); }));
+$("jeux").onclick = (ev) => {
+  const b = ev.target.closest("button"); if (!b || ecran) return; if (b.id === "ajout") return void ouvrirAdmin();
+  // Au clavier ou à la télécommande : une fois pour regarder, une deuxième pour choisir.
+  if (!ev.detail && regarde()?.slug === b.dataset.slug) return document.querySelector("#texte [data-cle=agir]")?.click();
+  viser(b.dataset.slug); if (matchMedia("(max-width: 56rem)").matches) scrollTo({ top: 0, behavior: "smooth" });
 };
-$("panneau").onchange = (ev) => { const s = ev.target.closest("[data-option]"); if (s) dire({ t: "option", id: s.dataset.option, valeur: s.value }); };
+// Les flèches passent d'un jeu à l'autre.
+addEventListener("keydown", (ev) => {
+  const sens = { ArrowLeft: -1, ArrowRight: 1 }[ev.key]; if (!sens || ecran || document.body.dataset.vue !== "salle" || etat?.table || document.querySelector("dialog[open]") || ev.target.matches?.("input, select")) return;
+  const l = [...document.querySelectorAll("#jeux [data-slug]")], i = l.findIndex((b) => b.getAttribute("aria-pressed") === "true"), b = l[Math.min(l.length - 1, Math.max(0, i + sens))]; if (!b) return;
+  ev.preventDefault(); b.focus(); viser(b.dataset.slug);
+});
+$("texte").onclick = (ev) => {
+  const f = ev.target.closest("[data-fait]")?.dataset.fait, j = regarde(); if (!f) return;
+  if (f === "inviter") return $("inviter").click(); if (f === "regler") { regle = j.slug; afficher(); return document.querySelector("[data-option]").focus(); }
+  if (f === "salle") return etat.table?.enJeu ? void sortirDuJeu("salle") : dire({ t: "salle" });
+  musique.son("table"); dire(f === "choisir" || f === "envie" ? { t: f, slug: j.slug } : { t: f });
+};
+$("texte").onchange = (ev) => { const s = ev.target.closest("[data-option]"); if (s) dire({ t: "option", id: s.dataset.option, valeur: s.value }); };
+
+// Toucher son ver le fait bouger, chez tout le monde. Toucher celui d'un autre ouvre sa ligne dans le menu.
+const GESTES = { salut: "👋", rire: "😂", coeur: "❤️", danse: "", saute: "" };
+$("bande").onclick = (ev) => { const q = ev.target.closest("[data-gens]")?.dataset.gens; if (!q || ecran) return; if (q !== moi.id) { ouvert = q; return ouvrirMenu(); } const l = Object.keys(GESTES); dire({ t: "geste", quoi: l[Math.floor(Math.random() * l.length)] }); };
+function gestuer(qui, quoi) {
+  if (!(quoi in GESTES)) return;
+  for (const v of document.querySelectorAll(`#hall [data-ver="${qui}"]`)) { const c = GESTES[quoi] ? "saute" : quoi; v.classList.remove("saute", "danse"); void v.offsetWidth; v.classList.add(c); if (GESTES[quoi]) { const b = document.createElement("i"); b.className = "bulle"; b.textContent = GESTES[quoi]; v.append(b); setTimeout(() => b.remove(), 1800); } setTimeout(() => v.classList.remove(c), quoi === "danse" ? 3000 : 700); }
+}
+
+// --- Le menu : le même partout, avant et pendant le jeu
+let ouvert = null;
+function menu() {
+  const chef = suisChef(), enJeu = !!etat.partie, j = jeuDe(etat.table?.slug); $("continuer").textContent = enJeu && !ecran ? "Continuer à jouer" : "Fermer le menu";
+  const suivants = etat.jeux.filter((x) => x.slug !== j?.slug && x.enLigne);
+  peindre($("menu-jeu"), enJeu && (chef || ecran) ? `<button class="ligne" data-m="arreter"><b>Recommencer</b><span>Tout le monde se prépare pour une nouvelle partie de ${e(j.nom)}.</span></button>${chef && suivants.length ? `<section class="passer"><h2>Passer à un autre jeu</h2><div>${suivants.map((x) => `<button data-m="suivant" data-slug="${x.slug}"><span class="vignette" style="--c:${teinte(x.couleur, 0.115)};${image(x)}">${x.vignette ? "" : e(x.nom[0])}</span>${e(x.nom)}</button>`).join("")}</div></section>` : ""}` : enJeu ? `<p class="note">${e(nomChef())}, le maître du salon, peut changer de jeu.</p>` : "");
+  peindre($("menu-gens"), etat.gens.map((g) => {
+    const lui = g.id !== moi?.id, sur = ouvert === g.id && lui && !ecran;
+    return `<div class="personne${sur ? " sur" : ""}"><button data-m="ouvrir" data-qui="${g.id}" data-cle="p-${g.id}" ${lui && !ecran ? `aria-expanded="${sur}"` : "disabled"}>${ver(g)}<b>${e(g.nom)}${lui ? "" : " (toi)"}</b>${g.id === etat.chef ? `<span class="maitre">${COURONNE}maître</span>` : g.la ? "" : '<span class="note">déconnecté</span>'}</button>
+      ${sur ? (chef ? `<button data-m="nommer" data-qui="${g.id}">Donner le rôle de maître à ${e(g.nom)}</button><button class="rouge" data-m="sortir" data-qui="${g.id}">Sortir ${e(g.nom)} du salon</button><label class="case"><input type="checkbox" id="bloquer">Ne plus laisser revenir ${e(g.nom)}</label>` : g.id === etat.chef ? `<p class="note">${e(g.nom)} choisit les jeux. Pour changer, propose quelqu'un d'autre : tout le salon vote.</p>` : `<button data-m="proposer" data-qui="${g.id}">Proposer ${e(g.nom)} comme maître du salon</button>`) : ""}</div>`;
+  }).join("") + (!chef && !ecran && etat.gens.length > 1 ? '<button class="ligne" data-m="proposer" data-qui="moi"><b>Je veux être le maître du salon</b><span>Tout le monde vote, il faut plus de la moitié.</span></button>' : "") + (etat.bloques ?? []).map((b) => `<div class="personne"><button data-m="debloquer" data-qui="${b.id}"><b>${e(b.nom)}</b><span class="note">Laisser revenir</span></button></div>`).join(""));
+}
+function ouvrirMenu() { menu(); void scores(); if (!$("menu").open) $("menu").showModal(); document.querySelector("#menu .sur")?.scrollIntoView({ block: "center" }); }
+document.querySelectorAll("[data-menu]").forEach((b) => (b.onclick = () => { ouvert = null; ouvrirMenu(); }));
+// Un clic à côté le ferme.
+$("menu").onclick = (ev) => {
+  if (ev.target === $("menu") || ev.target.closest("[data-ferme]")) return $("menu").close();
+  const b = ev.target.closest("[data-m]"); if (!b) return; const { m, qui, slug } = b.dataset;
+  if (m === "ouvrir") { ouvert = ouvert === qui ? null : qui; return menu(); }
+  if (m === "arreter") return void sortirDuJeu("arreter"); if (m === "suivant") return void sortirDuJeu("choisir", slug);
+  dire({ t: m, qui: qui === "moi" ? moi.id : qui, ...(m === "sortir" && { bloquer: $("bloquer").checked }) }); if (m === "proposer") $("menu").close();
+};
+$("sur-tele").onclick = () => { open(`/e/${salon}`, "_blank"); $("menu").close(); };
+$("partir").onclick = async () => {
+  if (ecran) return aller("/"); $("menu").close();
+  if (etat.partie && !(await demander(etat.gens.some((g) => g.la && g.id !== moi.id) ? "Tu quittes le salon. La partie continue sans toi." : "Tu quittes le salon, et la partie s'arrête.", "Quitter"))) return;
+  dire({ t: "partir" }); aller("/");
+};
 async function scores() {
   const j = etat?.table && jeuDe(etat.table.slug); $("titre-scores").textContent = j ? `Classement ${j.nom}` : "Classement du salon";
   const l = await api(`classement?salon=${salon}${j ? `&jeu=${j.slug}` : ""}`).catch(() => []);
-  peindre($("scores"), l.length ? l.map((x) => `<li><span class="point" style="--c:${x.couleur}"></span><b>${e(x.nom)}</b><span>${x.points} pts</span></li>`).join("") : `<li class="note">Personne n'a encore joué${j ? " à ce jeu" : ""}. Un point par joueur battu.</li>`);
+  peindre($("scores"), l.length ? l.map((x) => `<li><b>${e(x.nom)}</b><span>${x.points} point${x.points > 1 ? "s" : ""}</span></li>`).join("") : `<li class="note">Personne n'a encore joué${j ? " à ce jeu" : ""}. On gagne un point par joueur battu.</li>`);
 }
-$("sol").onclick = (ev) => {
-  if (ecran) return;
-  const r = $("sol").getBoundingClientRect(), x = Math.min(100, Math.max(0, ((ev.clientX - r.left - 45) / (r.width - 90)) * 100)), y = Math.min(100, Math.max(0, ((ev.clientY - r.top - 46) / Math.max(8, r.height - 125)) * 100));
-  gens.bouger(moi.id, x, y); dire({ t: "bouge", x, y });
-};
-document.querySelector(".gestes").onclick = (ev) => { const q = ev.target.dataset.geste; if (q) dire({ t: "geste", quoi: q }); };
+
+// --- Le vote pour un autre maître du salon
+function voter() {
+  const v = etat.vote, qui = v && present(v.qui), ici = !ecran && moi.id, deja = v && (v.oui.includes(ici) || v.non.includes(ici)); $("vote").hidden = !qui; if (!qui) return;
+  if (voter.vu !== `${v.qui}${v.par}`) { voter.vu = `${v.qui}${v.par}`; if ($("menu").open) $("menu").close(); musique.son("table"); }
+  const reste = v.faut - v.oui.length;
+  peindre($("vote"), `${ver(qui)}<div><h2>${qui.id === ici ? "Tu deviens" : `${e(qui.nom)} devient`} maître du salon ?</h2><p>${v.par === v.qui ? "" : `${e(present(v.par)?.nom ?? "Quelqu'un")} le propose. `}${v.oui.length} oui sur ${etat.gens.filter((g) => g.la).length}, il en faut encore ${reste}.</p></div>${ecran ? "" : deja ? `<p class="fait">Tu as dit ${v.oui.includes(ici) ? "oui" : "non"}</p>` : '<div class="rangee"><button class="fort" data-voix="oui">Oui</button><button data-voix="non">Non</button></div>'}`);
+}
+$("vote").onclick = (ev) => { const x = ev.target.closest("[data-voix]")?.dataset.voix; if (x) dire({ t: "voter", oui: x === "oui" }); };
 
 // --- Le jeu, dans son cadre
 let cadre = null, attendue = null, quitteExpres = false;
@@ -193,10 +283,9 @@ function ouvrirCadre(p, session) {
   cadre = { id: p.id, slug: p.slug, f, code: p.code }; $("cadre").append(f); $("jeu").hidden = false; $("nom-jeu").textContent = f.title; $("manche").textContent = ""; majCadre(p);
 }
 function majCadre(p) {
-  const t = etat.table; $("retour").hidden = !ecran && !suisChef(); $("rejouer").hidden = $("retour").hidden; $("sortir").hidden = ecran || !suisChef(); $("sans-ecran").hidden = p.role !== "manette" || etat.ecrans > 0;
-  peindre($("joueurs-jeu"), t.places.map((x) => { const g = present(x.id); return `<span class="point${x.la ? "" : " absent"}" style="--c:${g?.look.couleur}" title="${e(g?.nom)}"></span>`; }).join(""));
+  const t = etat.table, fini = !!t.bilan && (ecran || suisChef()); $("rejouer").hidden = !fini; $("retour").hidden = !fini || ecran; $("sans-ecran").hidden = p.role !== "manette" || etat.ecrans > 0;
   if (p.code && p.code !== cadre.code) { cadre.code = p.code; cadre.f.contentWindow?.postMessage({ hub: "code", code: p.code }, "*"); }
-  if (t.bilan && t.bilan.cle !== cadre.bilan) { cadre.bilan = t.bilan.cle; const premiers = t.bilan.liste.filter((r) => r.rang === 1); $("manche").textContent = `${premiers.length > 1 ? "Égalité" : `${premiers[0].nom} gagne`} ! C'est noté au classement.`; }
+  if (t.bilan && t.bilan.cle !== cadre.bilan) { cadre.bilan = t.bilan.cle; $("manche").textContent = `${gagnants(t.bilan)}${suisChef() || ecran ? "" : ` ${nomChef()} choisit la suite.`}`; }
 }
 function fermerCadre() { attendue = null; if (!cadre) return; cadre.f.remove(); cadre = null; $("jeu").hidden = true; if (document.fullscreenElement && !ecran) void document.exitFullscreen().catch(() => {}); }
 addEventListener("message", (ev) => {
@@ -208,16 +297,14 @@ addEventListener("message", (ev) => {
   if (m.hub === "fermee") dire({ t: "fermee", partie, v: m.v });
   if (m.hub === "quitter") void sortirDuJeu("arreter");
 });
-/** Seul le créateur du salon quitte le jeu, et il emmène tout le monde. « arreter » : au salon du jeu, pour rejouer ; « salle » : au salon général. */
-async function sortirDuJeu(quoi) {
-  if (!ecran && !suisChef()) return avis(`Seul l'hôte, ${nomChef()}, peut quitter le jeu.`);
-  if (!etat.table?.bilan && !(await demander("La partie en cours s'arrête pour tout le monde.", quoi === "salle" ? "Changer de jeu" : "Arrêter la partie"))) return;
-  quitteExpres = true; dire({ t: quoi });
+/** Seul le maître du salon arrête le jeu, et il emmène tout le monde. « arreter » : on se prépare à rejouer ; « salle » : on choisit un autre jeu ; ou directement le jeu suivant. */
+async function sortirDuJeu(quoi, slug) {
+  if (!ecran && !suisChef()) return avis(`C'est ${nomChef()}, le maître du salon, qui peut arrêter le jeu.`);
+  if (etat.partie && !etat.table?.bilan && !(await demander("La partie en cours s'arrête pour tout le monde.", slug ? `Passer à ${jeuDe(slug).nom}` : quoi === "salle" ? "Changer de jeu" : "Arrêter la partie"))) return;
+  quitteExpres = true; if ($("menu").open) $("menu").close(); dire(slug ? { t: "choisir", slug } : { t: quoi });
 }
 $("retour").onclick = () => void sortirDuJeu("salle"); $("rejouer").onclick = () => void sortirDuJeu("arreter");
-/** L'hôte s'en va seul : la partie continue avec un autre. */
-$("sortir").onclick = async () => { if (await demander(etat.gens.some((g) => g.la && g.id !== moi.id) ? "Tu quittes le salon. La partie continue sans toi, avec un nouvel hôte." : "Tu quittes le salon, et la partie s'arrête.", "Quitter")) { dire({ t: "partir" }); aller("/"); } };
-$("plein").onclick = $("plein-salle").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : (ecran ? document.documentElement : $("jeu")).requestFullscreen()).catch(() => avis("Plein écran indisponible ici."));
+document.querySelectorAll("[data-plein]").forEach((b) => (b.onclick = () => { if ($("menu").open) $("menu").close(); (document.fullscreenElement ? document.exitFullscreen() : (ecran || !cadre ? document.documentElement : $("jeu")).requestFullscreen()).catch(() => avis("Plein écran indisponible ici.")); }));
 
 // --- Musique
 $("volume").value = garde.lire("volume", 45); musique.volume($("volume").value / 100);
@@ -230,13 +317,14 @@ addEventListener("pointerdown", (ev) => { if (ev.target.id !== "musique") sonner
 
 // --- Mon ver, et le retrouver ailleurs
 $("ouvrir-ver").onclick = () => {
+  $("menu").close();
   const d = $("ver"), v = structuredClone(moi);
-  d.innerHTML = `<div class="tete"><h2>Mon ver</h2><button data-ferme>Fermer</button></div><form class="colle"><input name="nom" maxlength="12" value="${e(moi.nom)}" aria-label="Pseudo" required><button>Changer de pseudo</button></form><div class="look"></div>
+  d.innerHTML = `<div class="tete"><h2>Mon ver et mon nom</h2><button data-ferme>Fermer</button></div><form class="colle"><input name="nom" maxlength="12" value="${e(moi.nom)}" aria-label="Nom" required><button>Changer de nom</button></form><div class="look"></div>
     <section><h3>Sur un autre appareil</h3><p>Ce navigateur se souvient de toi. Pour continuer ailleurs avec le même ver et ta place, fais un lien : il sert une fois, pendant un quart d'heure.</p><div class="ailleurs"><button data-lien>Faire un lien</button></div></section>
     <button class="danger" data-oublie>Ce n'est pas mon appareil : oublier ce ver</button>`;
   const envoyer = () => api("moi", { nom: v.nom, look: v.look }).catch((x) => avis(x.message));
   habiller(d.querySelector(".look"), choix, v.look, envoyer);
-  d.querySelector("form").onsubmit = (ev) => { ev.preventDefault(); v.nom = ev.target.nom.value; void envoyer().then(() => avis("C'est changé. Une partie en cours garde l'ancien pseudo.")); };
+  d.querySelector("form").onsubmit = (ev) => { ev.preventDefault(); v.nom = ev.target.nom.value; void envoyer().then(() => avis("C'est changé. Une partie en cours garde l'ancien nom.")); };
   d.querySelector("[data-ferme]").onclick = () => d.close();
   d.querySelector("[data-lien]").onclick = async () => { try { const lien = `${location.origin}/#${(await api("lien", {})).jeton}`; d.querySelector(".ailleurs").innerHTML = `<div class="scan">${qr(lien)}<div><p>Scanne avec l'autre appareil, ou ouvre ce lien. Garde-le pour toi.</p><input readonly value="${e(lien)}" aria-label="Lien personnel"><button data-copie>Copier le lien</button></div></div>`; d.querySelector("[data-copie]").onclick = (ev) => copier(lien, ev.target); } catch (x) { avis(x.message); } };
   d.querySelector("[data-oublie]").onclick = async () => { if (!(await demander("Ton ver, ta place et tes points ne seront plus accessibles depuis cet appareil.", "Oublier ce ver"))) return; await api("oublier", {}).catch(() => {}); location.href = "/"; };
@@ -245,8 +333,8 @@ $("ouvrir-ver").onclick = () => {
 
 // --- Admin
 async function ouvrirAdmin() { admin ??= (await import("/admin.js")).admin; admin.ouvrir({ dedans: estAdmin, pret: ouvrirAdmin.pret }); }
-export function devenirAdmin(oui) { estAdmin = oui; ouvrirAdmin.pret = true; document.querySelectorAll("[data-admin]").forEach((b) => { b.textContent = oui ? "Gérer les jeux" : "Admin"; b.hidden = !oui && !b.closest("#porte"); }); if (etat) bornes(); }
-document.querySelectorAll("[data-admin]").forEach((b) => (b.onclick = ouvrirAdmin));
+export function devenirAdmin(oui) { estAdmin = oui; ouvrirAdmin.pret = true; document.querySelectorAll("[data-admin]").forEach((b) => { b.textContent = oui ? "Gérer les jeux" : "Admin"; b.hidden = !oui && !b.closest("#porte"); }); if (etat) rayon(); }
+document.querySelectorAll("[data-admin]").forEach((b) => (b.onclick = () => { if ($("menu").open) $("menu").close(); void ouvrirAdmin(); }));
 
 // --- C'est parti
 debut = await api("moi").catch(() => null);

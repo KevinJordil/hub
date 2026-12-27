@@ -1,11 +1,11 @@
 # Le Hub
 
-Un seul site pour tous nos mini-jeux : une salle d'arcade où tout le monde se retrouve, et une borne par jeu.
+Un seul site pour tous nos mini-jeux : on se retrouve dans un salon, on choisit un jeu, tout le monde joue.
 
-- **Pas de compte** : un pseudo, un petit ver de terre à habiller, et on y est.
+- **Pas de compte** : un nom, un petit ver de terre à habiller, et on y est.
 - **Les salons** : on en crée un en un clic, on invite avec un lien, un code à quatre lettres ou un carré à scanner. Le même lien resservira la prochaine fois, classement compris.
-- **La salle** : on se balade devant les bornes, on fait coucou, on danse, il y a de la musique.
-- **Un seul jeu à la fois** : le créateur du salon clique sur une borne, chacun clique sur « Prêt », et ça part quand tout le monde l'a fait (ou quand l'hôte décide de commencer sans les absents). Tout le salon joue. Après la partie, « Rejouer » ou « Changer de jeu », au choix du créateur.
+- **Un jeu à la fois, en grand** : chacun touche le jeu qui lui fait envie et son ver va s'y poser. Le **maître du salon** décide.
+- **On sait toujours quoi faire** : une phrase en grand dit qui on attend. Chacun touche « Je suis prêt », et ça part tout seul.
 - **Rien ne se perd** : page fermée, ordinateur planté… on rouvre le site et on reprend sa place.
 - **Les jeux** : un dépôt Git et un conteneur Docker chacun. L'admin les ajoute avec leur adresse et les met à jour avec un bouton.
 
@@ -13,11 +13,23 @@ Un seul site pour tous nos mini-jeux : une salle d'arcade où tout le monde se r
 
 **Chacun chez soi.** « Créer un salon », puis « Inviter » : envoie le lien à tes amis. Un clic dessus les amène directement dans ton salon, même s'ils étaient dans un autre.
 
-**Tous dans la même pièce, avec un beamer ou une télé.** Sur l'ordinateur branché au grand écran : « Ouvrir un salon sur grand écran ». Il affiche la salle et un carré à scanner ; chacun entre avec son téléphone, qui sert à dire « Prêt » et à jouer. On peut aussi afficher un salon déjà ouvert : « Inviter », puis « Afficher sur grand écran ».
+**Tous dans la même pièce, avec un beamer ou une télé.** Sur l'ordinateur branché à la télé : « Ouvrir un salon sur une télé ». Elle affiche un carré à scanner, puis le salon ; chacun entre avec son téléphone, et tout se choisit depuis les téléphones. Pour un salon déjà ouvert : « Menu », puis « Afficher sur une télé ».
 
-Il y a deux sortes de jeux : ceux où **chacun joue sur son écran**, et ceux à **un seul écran**, où le jeu est sur la télé et les téléphones servent de manettes. Chaque sorte a son onglet dans la salle. Les quatre premiers sont de la première sorte. Apex Rush, Colosses et High Tide se jouent au clavier et à la souris ; P'tites Cordes se joue aussi au doigt.
+Il y a deux sortes de jeux : **chacun son écran**, et **un seul écran**, où le jeu est sur la télé et les téléphones servent de manettes. Chaque sorte a son onglet. Les quatre premiers sont de la première sorte. Apex Rush, Colosses et High Tide se jouent sur ordinateur ; P'tites Cordes se joue aussi au doigt.
 
-**Changer d'appareil.** « Mon ver », puis « Faire un lien » : il ouvre ton ver et ta place sur l'autre appareil. Il sert une fois, pendant un quart d'heure.
+### Qui fait quoi
+
+| | Tout le monde | Le maître du salon |
+| --- | --- | --- |
+| Avant | Dire son envie, « Je suis prêt » ou « Je regarde cette fois » | Choisir le jeu et ses réglages, commencer sans ceux qui manquent |
+| Pendant, dans « Menu » | Continuer, voir les gens, quitter le salon (les autres continuent) | Recommencer, passer à un autre jeu |
+| Les gens | Proposer un autre maître du salon | Donner son rôle, sortir quelqu'un |
+
+Le maître du salon est celui qui l'a créé. **Pour en changer**, il touche un nom dans « Menu » et donne son rôle, ou n'importe qui propose quelqu'un : tout le monde vote, et ça passe dès que plus de la moitié dit oui. S'il s'en va, le plus ancien le remplace jusqu'à son retour.
+
+**Sortir quelqu'un** : le maître du salon touche son nom dans « Menu ». La personne peut revenir avec le code, sauf s'il a coché « Ne plus laisser revenir ».
+
+**Changer d'appareil.** « Menu », « Mon ver et mon nom », puis « Faire un lien » : il ouvre ton ver et ta place sur l'autre appareil. Il sert une fois, pendant un quart d'heure.
 
 ## Installer
 
@@ -29,7 +41,7 @@ cd hub
 docker compose up -d --build
 ```
 
-Le hub répond sur `http://localhost:8080`. Les quatre premiers jeux (Apex Rush, Colosses, High Tide, P'tites Cordes) s'installent ensuite tout seuls : leur borne apparaît quand ils sont prêts, il faut compter quelques minutes. Pour les dépôts privés, voir juste en dessous.
+Le hub répond sur `http://localhost:8080`. Les quatre premiers jeux (Apex Rush, Colosses, High Tide, P'tites Cordes) s'installent ensuite tout seuls : chacun apparaît quand il est prêt, il faut compter quelques minutes. Pour les dépôts privés, voir juste en dessous.
 
 ### Dépôts privés
 
@@ -72,7 +84,7 @@ Avec un autre proxy : laisse passer les WebSockets, garde l'en-tête `Host`, et 
 
 | Je veux | Je fais |
 | --- | --- |
-| Ajouter un jeu | « Admin » puis « Gérer les jeux », coller l'adresse `https://github.com/…`, « Ajouter ce jeu » |
+| Ajouter un jeu | « Admin », ou « Gérer les jeux » dans le menu, coller l'adresse `https://github.com/…`, « Ajouter ce jeu » |
 | Mettre un jeu à jour | « Mettre à jour » à côté du jeu. Le hub regarde toutes les cinq minutes s'il y a du neuf |
 | Revenir d'une mise à jour ratée | Rien : si la nouvelle version ne démarre pas, l'ancienne continue de tourner, et l'erreur est affichée |
 
