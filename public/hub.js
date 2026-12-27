@@ -20,7 +20,8 @@ export function peindre(el, html) {
 export function avis(texte) { const p = document.createElement("p"); p.textContent = texte; $("avis").append(p); setTimeout(() => p.remove(), 4500); while ($("avis").children.length > 3) $("avis").firstChild.remove(); }
 export const demander = (texte, oui) => new Promise((ok) => {
   const d = $("question"), [non, si] = d.querySelectorAll("button"); d.querySelector("p").textContent = texte; si.textContent = oui;
-  non.onclick = () => d.close(""); si.onclick = () => d.close("oui"); d.onclose = () => ok(d.returnValue === "oui"); d.returnValue = ""; d.showModal();
+  // Sans attendre « close » : le navigateur le retient jusqu'à la prochaine image, et un jeu en 3D peut la faire attendre.
+  non.onclick = () => { ok(false); d.close(); }; si.onclick = () => { ok(true); d.close(); }; d.onclose = () => d.open || ok(false); d.showModal();
 });
 
 /** « ecran » : cette page montre le salon à tout le monde, sans y jouer. */

@@ -52,7 +52,7 @@ Seul l'admin a un mot de passe. Pour le choisir, ou en changer si tu l'as oubli�
 sh mot-de-passe.sh
 ```
 
-Puis, sur la page d'accueil du site : « Admin », et ce mot de passe.
+Il fait entre 8 et 20 caractères. Puis, sur la page d'accueil du site : « Admin », et ce mot de passe.
 
 Sans terminal sur le serveur, on peut aussi passer par un code : celui du premier démarrage est dans `docker compose logs hub`, ou mets le tien après `CODE_ADMIN=` dans `.env` et relance `docker compose up -d`. Ouvre `https://ton-site/#admin`, tape le code et choisis ton mot de passe. Vide ensuite `CODE_ADMIN` et relance.
 

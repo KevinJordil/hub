@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { WebSocketServer, type WebSocket } from "ws";
 import { Atelier } from "./atelier.ts";
-import { Base, LOOK, lireLook, type Joueur } from "./base.ts";
+import { Base, LOOK, lireLook, type Joueur, mdpTrop } from "./base.ts";
 import { Jeux } from "./jeux.ts";
 import { Relais } from "./relais.ts";
 import type { Ligne, Sortie } from "./salle.ts";
@@ -45,7 +45,7 @@ export async function demarrer(r: Reglages) {
     const cle = `s:${adresse(req)}`; freiner(cle, 60); const s = salons.trouver(code);
     if (!s) { compter(cle); throw new Refus(404, "Ce salon n'existe pas. Vérifie les quatre lettres."); } return s;
   };
-  const mdpValable = (v: unknown) => { if (typeof v !== "string" || v.length < 8 || v.length > 200) throw new Refus(400, "Le mot de passe doit faire au moins 8 caractères."); return v; };
+  const mdpValable = (v: unknown) => { const mal = mdpTrop(typeof v === "string" ? v : ""); if (mal) throw new Refus(400, mal); return v as string; };
   /** Pour retrouver son ver sur un autre appareil : un lien qui sert une fois, pendant un quart d'heure. */
   const liens = new Map<string, { qui: string; fin: number }>();
 

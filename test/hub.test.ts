@@ -68,10 +68,10 @@ test("joueurs : un pseudo suffit, l'appareil se souvient, le lien personnel sert
 test("admin : un seul mot de passe, choisi avec le code, et tout est fermé aux autres", async () => {
   const joueur = await poster("moi", { nom: "Curieux" }), admin = (cookie: string) => fetch(`${base}/api/admin`, { headers: { cookie } });
   assert.equal((await admin(joueur.cookie)).status, 403); assert.equal((await poster("admin/jeu", { action: "ajouter", url: "https://x.y/a/b" }, joueur.cookie)).code, 403); assert.equal((await poster("admin/entrer", { mdp: "motdepasse" })).code, 401);
-  assert.equal((await poster("admin/choisir", { code: "non", mdp: "motdepasse" })).code, 403); assert.equal((await poster("admin/choisir", { code: "ouvre-toi", mdp: "court" })).code, 400);
+  assert.equal((await poster("admin/choisir", { code: "non", mdp: "motdepasse" })).code, 403); assert.equal((await poster("admin/choisir", { code: "ouvre-toi", mdp: "court" })).code, 400); assert.equal((await poster("admin/choisir", { code: "ouvre-toi", mdp: "x".repeat(21) })).code, 400);
   const a = await poster("admin/choisir", { code: "ouvre-toi", mdp: "motdepasse" }); assert.equal(a.code, 200); assert.match(a.brut, /HttpOnly; SameSite=Strict/); assert.equal((await poster("admin/choisir", { code: "ouvre-toi", mdp: "motdepasse2" })).code, 403, "le code ne sert qu'une fois");
   assert.equal((await admin(a.cookie)).status, 200); const b = await poster("admin/entrer", { mdp: "motdepasse" }); assert.equal(b.code, 200); assert.equal((await moiDe(b.cookie)).admin, true);
-  const c = await poster("admin/choisir", { mdp: "autre-mot" }, a.cookie); assert.equal(c.code, 200); assert.equal((await admin(b.cookie)).status, 403, "changer le mot de passe ferme les autres sessions");
+  const c = await poster("admin/choisir", { mdp: "vingt-caracteres-ok!" }, a.cookie); assert.equal(c.code, 200); assert.equal((await admin(b.cookie)).status, 403, "changer le mot de passe ferme les autres sessions");
   await poster("admin/sortir", {}, c.cookie); assert.equal((await admin(c.cookie)).status, 403);
   let dernier = 0; for (let i = 0; i < 17; i++) dernier = (await poster("admin/entrer", { mdp: "faux" })).code; assert.equal(dernier, 429);
 });

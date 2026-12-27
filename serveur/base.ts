@@ -16,6 +16,8 @@ export type Joueur = { id: string; nom: string; look: Look };
 export type Resultat = { id: string; rang: number; score: number | null };
 export const lireLook = (v: any): Look => Object.fromEntries(Object.entries(LOOK).map(([k, choix]) => [k, choix.includes(v?.[k]) ? v[k] : choix[0]])) as Look;
 
+/** La longueur du mot de passe admin, la même sur le site et avec mot-de-passe.sh. */
+export const mdpTrop = (mdp: string) => { const n = [...mdp].length; return n < 8 || n > 20 ? `Le mot de passe doit faire entre 8 et 20 caractères, et il en fait ${n}.` : null; };
 const chiffrer = promisify(scrypt) as (mdp: string, sel: Buffer, n: number, o: object) => Promise<Buffer>;
 const COUT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const empreinte = (jeton: string) => createHash("sha256").update(jeton).digest("hex");
