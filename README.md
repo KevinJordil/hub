@@ -29,17 +29,20 @@ cd hub
 docker compose up -d --build
 ```
 
-Le hub répond sur `http://localhost:8080`. Les quatre premiers jeux (Apex Rush, Colosses, High Tide, P'tites Cordes) s'installent ensuite tout seuls : leur borne apparaît quand ils sont prêts, il faut compter quelques minutes. Un dépôt privé demande d'abord un jeton, voir juste en dessous.
+Le hub répond sur `http://localhost:8080`. Les quatre premiers jeux (Apex Rush, Colosses, High Tide, P'tites Cordes) s'installent ensuite tout seuls : leur borne apparaît quand ils sont prêts, il faut compter quelques minutes. Pour les dépôts privés, voir juste en dessous.
 
 ### Dépôts privés
 
-Pour installer un jeu dont le dépôt GitHub est privé, le hub a besoin d'un jeton de quelqu'un qui y a accès :
+Les dépôts publics marchent directement. Pour les privés, le hub utilise **le compte GitHub connecté sur le serveur** : tout ce que ce compte peut voir, y compris les dépôts que d'autres partagent avec lui, peut être ajouté.
 
-1. Sur GitHub : Settings, Developer settings, Personal access tokens, **Tokens (classic)**, avec la case `repo`. (Un jeton « fine-grained » ne voit que tes propres dépôts, pas ceux des copains.)
-2. Copie `.env.example` en `.env`, et mets le jeton après `GITHUB_TOKEN=`.
-3. `docker compose up -d`, puis « Réessayer » à côté du jeu.
+```sh
+gh auth login      # une fois, si ce n'est pas déjà fait (https://cli.github.com)
+sh github.sh       # donne cette connexion au hub
+```
 
-Ce jeton donne accès à tous tes dépôts : garde `.env` pour toi (Git l'ignore déjà), et choisis une date d'expiration. Si vous rendez les dépôts publics, il n'y a besoin de rien.
+Les jeux qui attendaient s'installent alors tout seuls. Une clé SSH ne suffit pas : il faut être connecté avec `gh`. Si tu changes de compte ou te reconnectes, relance `sh github.sh`.
+
+La connexion est recopiée dans `.env`, lisible par toi seul et ignoré par Git. Seul l'atelier la reçoit, pour télécharger les dépôts ; ni les jeux, ni les joueurs ne la voient. Pour la retirer : vide `GITHUB_TOKEN` dans `.env`, puis `docker compose up -d`.
 
 ### L'admin
 

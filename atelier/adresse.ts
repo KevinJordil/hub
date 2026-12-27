@@ -1,9 +1,10 @@
 export type Adresse = { git: string; slug: string; branche: string; sous: string };
 const RANGER = (nom: string) => nom.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 31);
 
-/** Une adresse Git en https, telle qu'on la copie depuis GitHub. « …/tree/branche/dossier » vise un jeu rangé dans un dossier. */
+/** Une adresse Git en https (ou « git@github.com:… », ramenée à https), telle qu'on la copie depuis GitHub. « …/tree/branche/dossier » vise un jeu rangé dans un dossier. */
 export function lireAdresse(brut: unknown): Adresse {
-  let u: URL; try { u = new URL(String(brut ?? "").trim()); } catch { throw new Error("Colle l'adresse https du dépôt, par exemple https://github.com/pseudo/mon-jeu."); }
+  const dit = String(brut ?? "").trim().replace(/^git@github\.com:(?=[\w.-]+\/)/, "https://github.com/");
+  let u: URL; try { u = new URL(dit); } catch { throw new Error("Colle l'adresse https du dépôt, par exemple https://github.com/pseudo/mon-jeu."); }
   if (u.protocol !== "https:" || u.username || u.password || !u.hostname.includes(".")) throw new Error("Il faut une adresse qui commence par https://, sans mot de passe dedans.");
   let m = u.pathname.split("/").filter(Boolean), branche = "", sous = "";
   if (u.hostname === "github.com") {

@@ -46,7 +46,7 @@ function porte(pret) {
 }
 function bureau() {
   d.innerHTML = `<div class="tete"><h2>Gérer les jeux</h2><button data-ferme>Fermer</button></div>
-    <form class="ajouter"><section><label for="url">Ajouter un jeu</label><div class="colle"><input id="url" name="url" type="url" placeholder="https://github.com/pseudo/mon-jeu" autocomplete="off" required><button class="fort">Ajouter ce jeu</button></div><p class="note">L'adresse du dépôt Git. Il doit contenir un Dockerfile, et un dossier hub/ pour le nom, l'image et le lien avec la salle.</p></section></form>
+    <form class="ajouter"><section><label for="url">Ajouter un jeu</label><div class="colle"><input id="url" name="url" type="text" spellcheck="false" placeholder="https://github.com/pseudo/mon-jeu" autocomplete="off" required><button class="fort">Ajouter ce jeu</button></div><p class="note">L'adresse du dépôt Git, public ou privé si ton compte GitHub y a accès. Il doit contenir un Dockerfile, et un dossier hub/ pour le nom, l'image et le lien avec la salle.</p></section></form>
     <section><div class="tete"><h3>Jeux installés</h3><button data-verifie>Chercher des mises à jour</button></div><ol class="liste jeux"></ol></section><p class="note salons"></p>
     <details><summary>Mot de passe et déconnexion</summary><form class="mdp"><section><label>Nouveau mot de passe<input name="mdp" type="password" minlength="8" autocomplete="new-password" required></label><button>Changer le mot de passe</button></section></form><button class="danger" data-sortir>Sortir du mode admin</button></details>`;
   formulaire(".ajouter", async (f) => { await api("admin/jeu", { action: "ajouter", url: f.url.value }); f.reset(); avis("C'est parti, l'installation prend quelques minutes."); void rafraichir(); });

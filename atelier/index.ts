@@ -27,11 +27,15 @@ const premier = !existsSync(FICHIER);
 if (!premier) for (const j of JSON.parse(readFileSync(FICHIER, "utf8")) as EtatJeu[]) jeux.set(j.slug, { branche: "", sous: "", ...j, etat: j.etat === "travail" || j.etat === "attente" ? (j.version ? "marche" : "erreur") : j.etat, etape: "", erreur: j.version ? j.erreur : (j.erreur ?? "Interrompu. Relance la mise à jour."), journal: [] });
 const garder = async () => { await writeFile(FICHIER + ".neuf", JSON.stringify([...jeux.values()].map((j) => ({ ...j, journal: [] })))); await rename(FICHIER + ".neuf", FICHIER); };
 
-function lancer(commande: string, args: string[], { minutes = 1, journal = null as string[] | null, dossier = undefined as string | undefined } = {}): Promise<string> {
+function lancer(commande: string, args: string[], { minutes = 1, journal = null as string[] | null, dossier = undefined as string | undefined, acces = commande === "git" && !!jeton } = {}): Promise<string> {
   return new Promise((ok, non) => {
-    const p = execFile(commande, args, { timeout: minutes * 60_000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024, cwd: dossier, env: { ...env, GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: "https", GIT_CONFIG_NOSYSTEM: "1", BUILDKIT_PROGRESS: "plain", DOCKER_CLI_HINTS: "false", ...(commande === "git" && accesGit) } }, (e, sortie, erreurs) => {
+    const p = execFile(commande, args, { timeout: minutes * 60_000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024, cwd: dossier, env: { ...env, GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: "https", GIT_CONFIG_NOSYSTEM: "1", BUILDKIT_PROGRESS: "plain", DOCKER_CLI_HINTS: "false", ...(acces && accesGit) } }, (e, sortie, erreurs) => {
       if (!e) return ok(sortie.trim());
-      if (/could not read Username|Repository not found|Authentication failed|error: 40[13]/i.test(erreurs)) return non(new Error(jeton ? "GitHub refuse l'accès : ce dépôt n'existe pas, ou le jeton GITHUB_TOKEN n'y a pas droit." : "Ce dépôt est privé, ou n'existe pas. Rends-le public, ou donne un jeton GitHub au hub (voir « Dépôts privés » dans le README)."));
+      if (/could not read Username|Repository not found|Authentication failed|error: 40[13]/i.test(erreurs)) {
+        // Une connexion expirée ferait refuser même les dépôts publics : on retente sans elle.
+        if (acces) return ok(lancer(commande, args, { minutes, journal, dossier, acces: false }));
+        return non(new Error(jeton ? "GitHub refuse l'accès : ce dépôt n'existe pas, ou ton compte GitHub n'y a pas droit. Si ta connexion a changé, relance « sh github.sh » sur le serveur." : "Ce dépôt est privé, ou n'existe pas. S'il est privé et que ton compte y a accès, lance « sh github.sh » sur le serveur."));
+      }
       non(new Error(e.killed ? `Trop long : arrêté après ${minutes} minutes.` : (erreurs || sortie || e.message).trim().split("\n").slice(-6).join("\n").slice(-900)));
     });
     if (journal) for (const flux of [p.stdout, p.stderr]) flux?.on("data", (b) => { journal.push(...String(b).split("\n").filter((x) => x.trim()).map((x) => x.slice(0, 200))); journal.splice(0, Math.max(0, journal.length - 80)); });
@@ -173,6 +177,8 @@ createServer(async (req, res) => {
 }).listen(Number(env.PORT ?? 8090), () => console.log("Atelier prêt"));
 
 if (premier && env.JEUX_INITIAUX !== "aucun") for (const [slug, git] of Object.entries(sources)) mettreEnFile(nouveau(slug, git));
+// Le hub vient de recevoir un accès à GitHub : on retente ce qui n'a jamais pu s'installer.
+if (jeton) for (const j of jeux.values()) if (!j.version && j.etat === "erreur") mettreEnFile(j);
 await garder();
 enFile(veiller); setInterval(() => enFile(veiller), 20_000);
 setInterval(() => { for (const j of jeux.values()) void verifier(j); }, 5 * 60_000);

@@ -1,6 +1,7 @@
 node_modules
 donnees
 .env
+.env.neuf
 compose.override.yaml
 *.png
 .claude

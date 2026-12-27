@@ -154,6 +154,7 @@ test("relais : cadre isolé, page complétée, session jamais transmise", async 
 test("résultats et adresses Git", () => {
   const j = [{ id: "a", nom: "A" }, { id: "b", nom: "B" }]; assert.deepEqual(lireResultats([{ id: "b" }, { id: "a" }], j).map((r) => r.id + r.rang), ["b1", "a2"]); assert.deepEqual(lireResultats([{ id: "a", score: 3 }, { nom: "b", score: 3 }], j).map((r) => r.rang), [1, 1]); assert.deepEqual(lireResultats("x", j), []); assert.deepEqual(lireResultats([null, { id: "z" }], j), []);
   assert.deepEqual(lireAdresse("https://github.com/Moi/Mon_Jeu/tree/main"), { git: "https://github.com/Moi/Mon_Jeu.git", slug: "mon-jeu", branche: "main", sous: "" });
+  assert.equal(lireAdresse("git@github.com:Moi/Mon-Jeu.git").git, "https://github.com/Moi/Mon-Jeu.git");
   assert.deepEqual(lireAdresse("https://github.com/Moi/hub/tree/main/jeux/modele-ecran"), { git: "https://github.com/Moi/hub.git", slug: "modele-ecran", branche: "main", sous: "jeux/modele-ecran" }); assert.equal(lireAdresse("https://git.moi.ch/a/b/c.git").git, "https://git.moi.ch/a/b/c.git");
-  for (const non of ["git@github.com:a/b.git", "file:///etc/passwd", "ext::sh -c id", "https://a:b@github.com/a/b", "http://github.com/a/b", "--upload-pack=x", "https://github.com/a", "https://github.com/a/b/tree/--x/y", "https://github.com/a/b/tree/main/..%2Fz", ""]) assert.throws(() => lireAdresse(non), non);
+  for (const non of ["git@ailleurs.ch:a/b.git", "git@github.com:-x", "file:///etc/passwd", "ext::sh -c id", "https://a:b@github.com/a/b", "http://github.com/a/b", "--upload-pack=x", "https://github.com/a", "https://github.com/a/b/tree/--x/y", "https://github.com/a/b/tree/main/..%2Fz", ""]) assert.throws(() => lireAdresse(non), non);
 });
