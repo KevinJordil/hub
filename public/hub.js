@@ -24,7 +24,7 @@ export const demander = (texte, oui) => new Promise((ok) => {
 });
 
 /** « ecran » : cette page montre le salon à tout le monde, sans y jouer. */
-let moi = null, etat = null, choisi = null, ws = null, essais = 0, salon = null, ecran = false, choix = null, estAdmin = false, admin = null;
+let moi = null, etat = null, ws = null, essais = 0, salon = null, ecran = false, choix = null, estAdmin = false, admin = null, debut = null;
 const gens = new Personnages($("gens"), $("piece"), $("sol"), $("bornes"));
 const dire = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 
@@ -39,7 +39,7 @@ async function situer() {
   const [, quoi, code] = /^\/([se])\/([a-z]{4})$/i.exec(location.pathname) ?? [];
   deconnecter(); salon = code?.toUpperCase() ?? null; ecran = quoi === "e"; document.body.classList.toggle("grand", ecran);
   if (salon && !(await api(`salon?code=${salon}`).catch((x) => (avis(x.message), null)))) { history.replaceState(null, "", "/"); salon = null; ecran = false; document.body.classList.remove("grand"); }
-  if (salon && (ecran || (moi && situer.pret === salon))) return connecter();
+  if (salon && (ecran || moi)) return connecter();
   accueil();
 }
 function accueil() {
@@ -52,13 +52,13 @@ async function entrerDans(trouver) {
   const boutons = document.querySelectorAll(".entree button"); $("faute").textContent = "";
   if (!$("nom").value.trim()) { $("faute").textContent = "Choisis d'abord un pseudo."; return $("nom").focus(); }
   boutons.forEach((b) => (b.disabled = true));
-  try { const code = await trouver(); ({ moi } = await api("moi", { nom: $("nom").value, look: neuf.look })); sonner(); situer.pret = code; garde.ecrire("salon", code); if (salon === code) connecter(); else aller(`/s/${code}`); }
+  try { const code = await trouver(); ({ moi } = await api("moi", { nom: $("nom").value, look: neuf.look })); sonner(); garde.ecrire("salon", code); if (salon === code) connecter(); else aller(`/s/${code}`); }
   catch (x) { $("faute").textContent = x.message; } finally { boutons.forEach((b) => (b.disabled = false)); }
 }
 $("entree").onsubmit = (ev) => { ev.preventDefault(); void entrerDans(async () => salon ?? (await api("salon", {})).code); };
 $("rejoindre").onsubmit = (ev) => { ev.preventDefault(); void entrerDans(async () => (await api(`salon?code=${encodeURIComponent($("code").value.trim())}`)).code); };
 $("ouvrir-ecran").onclick = async () => { try { const { code } = await api("salon", {}); sonner(); aller(`/e/${code}`); } catch (x) { avis(x.message); } };
-$("partir").onclick = async () => { if (ecran) return aller("/"); if (maTable()?.enJeu && !(await demander("Ta place dans la partie sera perdue.", "Quitter le salon"))) return; dire({ t: "partir" }); situer.pret = null; aller("/"); };
+$("partir").onclick = () => { if (ecran) return aller("/"); dire({ t: "partir" }); aller("/"); };
 
 // --- Inviter : le lien, le code, et un carré à scanner
 const localement = /^(localhost|127\.|\[::1\])/.test(location.host);
@@ -76,7 +76,7 @@ $("inviter").onclick = () => {
 };
 
 // --- Le temps réel
-function deconnecter() { clearTimeout(connecter.plusTard); if (ws) { ws.onclose = null; ws.close(); ws = null; } etat = null; choisi = null; fermerCadre(); coupure(null); musique.enJeu(false); }
+function deconnecter() { clearTimeout(connecter.plusTard); if (ws) { ws.onclose = null; ws.close(); ws = null; } etat = null; fermerCadre(); coupure(null); musique.enJeu(false); }
 function connecter() {
   deconnecter(); const u = new URL(`/temps-reel?${ecran ? "ecran" : "salon"}=${salon}`, location.href); u.protocol = u.protocol.replace("http", "ws"); const s = (ws = new WebSocket(u));
   s.onopen = () => { essais = 0; coupure(null); };
@@ -94,98 +94,86 @@ function connecter() {
 function coupure(texte, bloque = false) { $("coupure").hidden = !texte; $("coupure").classList.toggle("legere", !bloque); $("coupure").querySelector("p").textContent = texte ?? ""; }
 function ailleurs() { fermerCadre(); coupure("Tu as ouvert le Hub dans un autre onglet ou sur un autre appareil.", true); }
 $("coupure").querySelector("button").onclick = () => { coupure(null); connecter(); };
-function sortir() { situer.pret = null; aller("/"); }
+function sortir() { aller("/"); }
 
+/** Le hub a été mis à jour pendant que la page était ouverte : on la recharge (une seule fois par version). */
+export function perimee(version) { if (!version || !debut?.version || version === debut.version) return false; try { if (sessionStorage.getItem("version") === version) return false; sessionStorage.setItem("version", version); } catch { return false; } return true; }
 function recevoir(m) {
-  if (m.t === "salle") return montrer(m);
+  if (m.t === "salle") return perimee(m.version) ? location.reload() : montrer(m);
   if (m.t === "bouge") return gens.bouger(m.qui, m.x, m.y);
   if (m.t === "geste") return gens.gestuer(m.qui, m.quoi);
-  if (m.t === "chat") { if (m.tout) { $("mots").replaceChildren(); m.tout.forEach(mot); } else { mot(m.mot); gens.parler(m.mot.qui, m.mot.texte); } return; }
   if (m.t === "fiche") return ouvrirCadre(m.partie, m.session);
   if (m.t === "erreur") return avis(m.texte);
   if (m.t === "dehors") return sortir();
 }
 
 // --- La salle
-const present = (id) => etat.gens.find((g) => g.id === id), jeuDe = (slug) => etat.jeux.find((j) => j.slug === slug), maTable = () => (ecran ? etat?.partie && etat.tables.find((t) => t.slug === etat.partie.slug && t.enJeu) : etat?.tables.find((t) => t.places.some((p) => p.id === moi.id)));
+const present = (id) => etat.gens.find((g) => g.id === id), jeuDe = (slug) => etat.jeux.find((j) => j.slug === slug), suisChef = () => !ecran && etat?.chef === moi?.id, nomChef = () => present(etat.chef)?.nom ?? "l'hôte", badge = (id) => (id === etat.chef ? ` <span class="hote">👑 hôte</span>` : "");
 const image = (j) => (j.vignette ? `background-image:url(/jeux/${j.slug}/${j.vignette})` : "");
-const noms = (t) => t.places.map((p) => present(p.id)?.nom).filter(Boolean).join(", ");
 function montrer(m) {
   const avant = etat; etat = m; if (!ecran) moi = m.moi;
   if (avant) {
     if (m.gens.length > avant.gens.length) musique.son("arrive"); else if (m.gens.length < avant.gens.length) musique.son("parti");
-    const t = maTable(), v = t && avant.tables.find((x) => x.id === t.id);
-    if (t && v) for (const p of t.places) if (p.id !== moi?.id && !v.places.some((x) => x.id === p.id)) avis(`${present(p.id)?.nom} rejoint la table.`);
-    if (t && v) for (const p of v.places) if (!t.places.some((x) => x.id === p.id)) { const parti = avant.gens.find((g) => g.id === p.id); if (parti) avis(`${parti.nom} a quitté la table.`); }
-    if (avant.partie && !m.partie && !quitteExpres) avis(t ? "La partie est arrêtée. Vous voilà de retour dans la salle." : "La partie est terminée.");
+    if (m.table && m.table.slug !== avant.table?.slug && !m.table.enJeu) musique.son("table");
+    if (avant.chef && m.chef && avant.chef !== m.chef) avis(suisChef() ? `👑 Tu es maintenant l'hôte ! ${m.partie ? "La partie continue." : "C'est toi qui choisis le jeu."}` : `👑 ${nomChef()} est maintenant l'hôte.${m.partie ? " La partie continue." : ""}`);
+    if (avant.partie && !m.partie && !quitteExpres) avis(m.table ? "La partie est terminée. Clique sur « Prêt » pour rejouer !" : `La partie est terminée. ${nomChef()} choisit un autre jeu.`);
   }
   quitteExpres = false;
   if (!m.partie) fermerCadre(); else if (cadre?.id !== m.partie.id) { if (attendue !== m.partie.id) { attendue = m.partie.id; dire({ t: "entrer" }); } } else majCadre(m.partie);
-  document.body.dataset.vue = m.partie ? "jeu" : "salle"; musique.enJeu(!!m.partie);
+  document.body.dataset.vue = m.partie ? "jeu" : "salle"; document.body.classList.toggle("choisi", !!m.table); musique.enJeu(!!m.partie);
   document.querySelectorAll("[data-code]").forEach((x) => (x.textContent = salon));
-  bornes(); gens.majour(m.gens, m.tables, moi?.id); if (ecran) affiche(); else panneau();
-  const cleScores = m.tables.map((t) => t.bilan?.cle).join(); if (cleScores !== montrer.scores || !avant) { montrer.scores = cleScores; scores(); }
+  bornes(); placer(); document.querySelectorAll("[data-hote]").forEach((x) => { x.textContent = !m.chef ? "" : suisChef() ? "👑 Tu es l'hôte" : `👑 Hôte : ${nomChef()}`; x.classList.toggle("moi", suisChef()); }); if (ecran) affiche(); else panneau();
+  const cleScores = `${m.table?.slug} ${m.table?.bilan?.cle}`; if (cleScores !== montrer.scores || !avant) { montrer.scores = cleScores; scores(); }
 }
+/** Ceux qui sont prêts attendent devant la borne. */
+function placer() { const t = etat.table; gens.majour(etat.gens, t ? [{ id: t.slug, slug: t.slug, places: t.enJeu ? t.places : t.prets.map((id) => ({ id })) }] : [], moi?.id, etat.chef); }
 function affiche() { const a = document.querySelector("[data-qr]"); if (a.dernier !== salon) { a.dernier = salon; a.innerHTML = qr(lienSalon()); document.querySelectorAll("[data-adresse]").forEach((x) => (x.textContent = location.host)); if (localement) avis("Ouvre le Hub avec son vrai nom, pas « localhost » : sinon les téléphones ne le trouveront pas."); } }
 /** Les deux sortes de jeux, chacune dans son onglet. Le grand écran montre tout. */
-let onglet = "chacun", tableVue = null;
+let onglet = "chacun", jeuVu = null;
 function montrerOnglet(quoi) { onglet = quoi; document.querySelectorAll("[data-onglet]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.onglet === quoi)); }
-document.querySelectorAll("[data-onglet]").forEach((b) => (b.onclick = () => { montrerOnglet(b.dataset.onglet); choisi = null; bornes(); gens.majour(etat.gens, etat.tables, moi?.id); panneau(); void scores(); }));
+document.querySelectorAll("[data-onglet]").forEach((b) => (b.onclick = () => { montrerOnglet(b.dataset.onglet); bornes(); placer(); }));
 function bornes() {
-  // Assis à une table, on voit sa borne.
-  const mienne = maTable(); if (mienne?.id !== tableVue) { tableVue = mienne?.id; if (mienne) montrerOnglet(jeuDe(mienne.slug)?.ecran ?? "chacun"); }
+  // Le jeu choisi se montre dans son onglet.
+  const t = etat.table; if (t?.slug !== jeuVu) { jeuVu = t?.slug; if (t) montrerOnglet(jeuDe(t.slug)?.ecran ?? "chacun"); }
   const jeux = etat.jeux.filter((j) => ecran || j.ecran === onglet);
   peindre($("bornes"), (jeux.length || onglet === "chacun" ? "" : `<p class="vide">Pas encore de jeu à un seul écran.</p>`) + jeux.map((j, i) => {
-    const t = etat.tables.filter((x) => x.slug === j.slug), n = t.reduce((s, x) => s + x.places.length, 0), joue = t.some((x) => x.enJeu);
-    return `<button class="borne${joue ? " joue" : ""}${j.enLigne ? "" : " arret"}" data-slug="${j.slug}" data-cle="b-${j.slug}" style="--c:${j.couleur};--d:-${i * 1.3}s" aria-pressed="${choisi === j.slug}"><span class="enseigne">${e(j.nom)}</span><span class="ecran" style="${image(j)}">${j.vignette ? "" : e(j.nom[0])}</span><span class="boutons" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="monde">${!j.enLigne ? "En pause" : n ? `${n} ${joue ? (n > 1 ? "jouent" : "joue") : "à la table"}` : ""}</span></button>`;
+    const ici = t?.slug === j.slug, joue = ici && t.enJeu, n = ici ? (joue ? t.places : t.prets).length : 0;
+    return `<button class="borne${joue ? " joue" : ""}${j.enLigne ? "" : " arret"}" data-slug="${j.slug}" data-cle="b-${j.slug}" style="--c:${j.couleur};--d:-${i * 1.3}s" aria-pressed="${ici}"><span class="enseigne">${e(j.nom)}</span><span class="ecran" style="${image(j)}">${j.vignette ? "" : e(j.nom[0])}</span><span class="boutons" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="monde">${!j.enLigne ? "En pause" : joue ? `${n} ${n > 1 ? "jouent" : "joue"}` : ici ? `${n} sur ${etat.gens.length} prêt${n > 1 ? "s" : ""}` : ""}</span></button>`;
   }).join("") + (estAdmin && !ecran ? `<button class="borne ajout" id="ajout" data-cle="ajout">Ajouter un jeu</button>` : ""));
 }
-$("bornes").onclick = (ev) => { const b = ev.target.closest(".borne"); if (!b) return; if (ecran) return; if (b.id === "ajout") return ouvrirAdmin(); choisi = b.dataset.slug; bornes(); panneau(); scores(); if (innerWidth < 992) $("panneau").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+$("bornes").onclick = (ev) => {
+  const b = ev.target.closest(".borne"); if (!b || ecran) return; if (b.id === "ajout") return ouvrirAdmin();
+  if (!suisChef()) return avis(`C'est l'hôte, ${nomChef()}, qui choisit le jeu.`);
+  dire({ t: "choisir", slug: b.dataset.slug }); scrollTo(0, 0);
+};
 
-const ligneTable = (t) => `<li><span class="point" style="--c:${jeuDe(t.slug)?.couleur ?? "#888"}"></span><span><b>${e(jeuDe(t.slug)?.nom ?? t.slug)}</b>${t.enJeu ? ", partie en cours" : ""}<br><span class="note">${e(noms(t))}</span></span>${t.fermee ? `<span class="note">${e(t.fermee)}</span>` : `<button class="fort" data-fait="rejoindre" data-table="${t.id}">${t.enJeu ? "Entrer en cours de partie" : "Rejoindre"}</button>`}</li>`;
 const doigt = matchMedia("(pointer: coarse)").matches;
 const comment = (j) => (j.ecran === "commun" ? "Un seul écran : le jeu est sur la télé, ton téléphone est la manette." : doigt && !j.telephone ? "Prévu pour un ordinateur, avec clavier et souris." : "Chacun joue sur son écran.");
-const nbJoueurs = (j) => (j.min === j.max ? `${j.max} joueurs` : `${j.min} à ${j.max} joueurs`);
 function panneau() {
-  const t = maTable();
-  if (t && (!choisi || choisi === t.slug)) {
-    const j = jeuDe(t.slug), hote = t.hote === moi.id;
-    const bilan = t.bilan && `<section><h3>Dernière manche</h3><ol class="assis">${t.bilan.liste.map((r) => `<li><span class="point" style="--c:${r.couleur}"></span><b>${r.rang}. ${e(r.nom)}</b>${r.score === null ? "" : `<span>${Math.round(r.score * 100) / 100}</span>`}</li>`).join("")}</ol></section>`;
-    const mot = t.blocage ?? (!hote ? `${present(t.hote)?.nom} va lancer la partie.` : t.places.length < (j?.max ?? 0) ? "Les autres peuvent te rejoindre depuis la salle." : "");
-    return peindre($("panneau"), `<div class="fiche" style="--c:${j?.couleur}"><div class="image" style="${j ? image(j) : ""}"></div><div><h2>${e(j?.nom ?? t.slug)}</h2><p>${t.enJeu ? "<b>La partie continue sans toi.</b> Ta place est gardée, reviens quand tu veux." : e(j?.description)}</p></div>
-      <div class="faire">${t.enJeu ? `<button class="fort lancer" data-fait="rejoindre" data-table="${t.id}" data-cle="go">Revenir dans la partie</button>` : `${hote ? `<button class="fort lancer" data-fait="lancer" data-cle="go" ${t.blocage ? "disabled" : ""}>Lancer la partie</button>` : ""}<span class="note">${e(mot)}</span>`}<button class="danger" data-fait="quitter" data-cle="quitter">Quitter la table</button></div></div>
-      <div class="deux"><ol class="assis">${t.places.map((p) => { const g = present(p.id); return `<li><span class="point" style="--c:${g?.look.couleur}"></span><b>${e(g?.nom)}</b><span class="note">${!p.la ? "déconnecté, sa place attend" : t.enJeu ? (p.dedans ? "en jeu" : "dans la salle") : p.id === t.hote ? "lance la partie" : "à la table"}</span></li>`; }).join("")}</ol>
-      ${j?.options.length && !t.enJeu ? `<div class="reglages">${j.options.map((o) => `<label>${e(o.nom)}<select data-option="${e(o.id)}" data-cle="o-${e(o.id)}" ${hote ? "" : "disabled"}>${o.choix.map((c) => `<option value="${e(c.valeur)}" ${t.options[o.id] === c.valeur ? "selected" : ""}>${e(c.nom)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}${bilan || ""}</div>`);
-  }
-  const j = choisi && jeuDe(choisi);
-  if (!j) { choisi = null; return peindre($("panneau"), `<h2>${etat.tables.length ? "Tables ouvertes" : "À quoi on joue ?"}</h2>${etat.tables.length ? `<ol class="tables">${etat.tables.map(ligneTable).join("")}</ol>` : `<p>Choisis une borne pour ouvrir une table. Tout le salon la verra et pourra te rejoindre.</p>`}${etat.gens.length < 2 ? `<p class="rangee"><button data-fait="inviter">Inviter des amis</button></p>` : ""}`); }
-  const tables = etat.tables.filter((x) => x.slug === j.slug && x !== t);
-  peindre($("panneau"), `<div class="fiche" style="--c:${j.couleur}"><div class="image" style="${image(j)}"></div><div><h2>${e(j.nom)}</h2><p>${e(j.description)}</p><p class="note">${nbJoueurs(j)}${j.duree ? `, ${e(j.duree)}` : ""}. ${j.enCours ? "On peut entrer en cours de partie." : "Il faut être là au lancement."} ${comment(j)}</p></div>
-    <div class="faire"><button class="${tables.some((x) => !x.fermee) ? "" : "fort "}lancer" data-fait="ouvrir" data-cle="ouvrir" ${j.enLigne ? "" : "disabled"}>${j.enLigne ? "Ouvrir une table" : "Ce jeu redémarre…"}</button><button data-fait="fermer">Voir toutes les tables</button></div></div>
-    ${tables.length ? `<ol class="tables">${tables.map(ligneTable).join("")}</ol>` : ""}`);
+  const t = etat.table, chef = suisChef(), seul = etat.gens.length < 2, inviter = `<button data-fait="inviter"${chef && seul && !t ? ' class="fort"' : ""}>Inviter des amis</button>`;
+  if (!t) return peindre($("panneau"), chef ? `<h2>Choisis un jeu</h2><p>Tu es l'hôte. Clique sur une borne : tout le salon y jouera.</p><p class="rangee">${inviter}</p>` : `<h2>${e(nomChef())} choisit le jeu</h2><p>${e(nomChef())} est l'hôte du salon. Attends un instant, tu n'as rien à faire.</p>`);
+  const j = jeuDe(t.slug), pret = t.prets.includes(moi.id), attendus = etat.gens.filter((g) => !t.prets.includes(g.id) && g.id !== moi.id).map((g) => g.nom);
+  const bilan = t.bilan ? `<section><h3>Dernière manche</h3><ol class="assis">${t.bilan.liste.map((r) => `<li><span class="point" style="--c:${r.couleur}"></span><b>${r.rang}. ${e(r.nom)}</b>${r.score === null ? "" : `<span>${Math.round(r.score * 100) / 100}</span>`}</li>`).join("")}</ol></section>` : "";
+  const faire = t.enJeu ? `<b>Partie en cours</b>${t.fermee ? `<span class="note">${e(t.fermee)} Tu joueras la prochaine.</span>` : `<button class="fort lancer" data-fait="pret" data-cle="pret">Rejoindre la partie</button>`}`
+    : `${pret ? `<p class="pret">Tu es prêt !</p>` : `<button class="fort lancer" data-fait="pret" data-cle="pret">${seul && !t.blocage ? "Jouer tout seul" : "Prêt"}</button>`}<span class="note">${e(t.blocage ?? (attendus.length ? `On attend ${attendus.join(", ")}.` : seul ? "Tes amis arrivent ? Attends-les avant de cliquer." : pret ? "C'est parti…" : "On n'attend plus que toi !"))}</span>${chef && pret && attendus.length ? `<button data-fait="commencer">Commencer sans ${attendus.length > 2 ? `les ${attendus.length} autres` : e(attendus.join(" et "))}</button>` : ""}${seul ? inviter : ""}`, changer = chef ? `<button data-fait="salle">Changer de jeu</button>` : "";
+  peindre($("panneau"), `<div class="fiche" style="--c:${j?.couleur}"><div class="image" style="${j ? image(j) : ""}"></div><div><h2>${e(j?.nom ?? t.slug)}</h2><p>${e(j?.description)}</p>${j ? `<p class="note">${j.max > 1 ? `Jusqu'à ${j.max} joueurs` : "1 joueur"}${j.duree ? `, ${e(j.duree)}` : ""}. ${comment(j)}</p>` : ""}</div><div class="faire">${faire}${changer}</div></div>
+    <div class="deux"><ol class="assis">${etat.gens.map((g) => `<li><span class="point" style="--c:${g.look.couleur}"></span><b>${e(g.nom)}${badge(g.id)}</b><span class="note">${!g.la ? "déconnecté" : t.enJeu ? (t.places.some((p) => p.id === g.id) ? "en jeu" : "dans la salle") : t.prets.includes(g.id) ? "prêt" : "pas encore prêt"}</span></li>`).join("")}</ol>
+    ${j?.options.length && !t.enJeu ? `<div class="reglages">${j.options.map((o) => `<label>${e(o.nom)}<select data-option="${e(o.id)}" data-cle="o-${e(o.id)}" ${chef ? "" : "disabled"}>${o.choix.map((c) => `<option value="${e(c.valeur)}" ${t.options[o.id] === c.valeur ? "selected" : ""}>${e(c.nom)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}${bilan}</div>`);
 }
-$("panneau").onclick = async (ev) => {
-  const b = ev.target.closest("[data-fait]"); if (!b) return; const f = b.dataset.fait, t = maTable();
+$("panneau").onclick = (ev) => {
+  const f = ev.target.closest("[data-fait]")?.dataset.fait; if (!f) return;
   if (f === "inviter") return $("inviter").click();
-  if (f === "fermer") { choisi = null; bornes(); panneau(); scores(); return; }
-  if (f === "ouvrir" || f === "rejoindre") { if (t?.enJeu && t.id !== b.dataset.table && !(await demander("Tu vas quitter ta partie en cours.", "Changer de table"))) return; musique.son("table"); if (f === "rejoindre") choisi = null; return dire(f === "ouvrir" ? { t: "ouvrir", slug: choisi } : { t: "rejoindre", table: b.dataset.table }); }
-  if (f === "quitter" && t?.enJeu && !(await demander("Ta place dans la partie sera perdue.", "Quitter la table"))) return;
-  dire({ t: f });
+  if (f === "salle") return etat.table?.enJeu ? void sortirDuJeu("salle") : dire({ t: "salle" });
+  musique.son("table"); dire({ t: f });
 };
 $("panneau").onchange = (ev) => { const s = ev.target.closest("[data-option]"); if (s) dire({ t: "option", id: s.dataset.option, valeur: s.value }); };
 async function scores() {
-  const j = choisi && jeuDe(choisi); $("titre-scores").textContent = j ? `Classement ${j.nom}` : "Classement du salon";
+  const j = etat?.table && jeuDe(etat.table.slug); $("titre-scores").textContent = j ? `Classement ${j.nom}` : "Classement du salon";
   const l = await api(`classement?salon=${salon}${j ? `&jeu=${j.slug}` : ""}`).catch(() => []);
   peindre($("scores"), l.length ? l.map((x) => `<li><span class="point" style="--c:${x.couleur}"></span><b>${e(x.nom)}</b><span>${x.points} pts</span></li>`).join("") : `<li class="note">Personne n'a encore joué${j ? " à ce jeu" : ""}. Un point par joueur battu.</li>`);
 }
-function mot(m) {
-  const l = $("mots"), bas = l.scrollHeight - l.scrollTop - l.clientHeight < 60, li = document.createElement("li"); li.style.setProperty("--c", m.couleur);
-  li.innerHTML = `<b>${e(m.nom)}</b> ${e(m.texte)}`; l.append(li); while (l.children.length > 80) l.firstChild.remove(); if (bas) l.scrollTop = l.scrollHeight;
-}
-$("dire").onsubmit = (ev) => { ev.preventDefault(); if ($("texte").value.trim()) dire({ t: "chat", texte: $("texte").value }); $("texte").value = ""; };
 $("sol").onclick = (ev) => {
   if (ecran) return;
-  if (maTable()) return avis("Quitte la table pour te promener.");
   const r = $("sol").getBoundingClientRect(), x = Math.min(100, Math.max(0, ((ev.clientX - r.left - 45) / (r.width - 90)) * 100)), y = Math.min(100, Math.max(0, ((ev.clientY - r.top - 46) / Math.max(8, r.height - 125)) * 100));
   gens.bouger(moi.id, x, y); dire({ t: "bouge", x, y });
 };
@@ -204,8 +192,8 @@ function ouvrirCadre(p, session) {
   cadre = { id: p.id, slug: p.slug, f, code: p.code }; $("cadre").append(f); $("jeu").hidden = false; $("nom-jeu").textContent = f.title; $("manche").textContent = ""; majCadre(p);
 }
 function majCadre(p) {
-  const t = maTable(); $("arreter").hidden = !p.hote; $("retour").hidden = ecran; $("sans-ecran").hidden = p.role !== "manette" || etat.ecrans > 0;
-  peindre($("joueurs-jeu"), t.places.map((x) => { const g = present(x.id); return `<span class="point${x.dedans && x.la ? "" : " absent"}" style="--c:${g?.look.couleur}" title="${e(g?.nom)}${x.dedans ? "" : ", dans la salle"}"></span>`; }).join(""));
+  const t = etat.table; $("retour").hidden = !ecran && !suisChef(); $("rejouer").hidden = $("retour").hidden; $("sortir").hidden = ecran || !suisChef(); $("sans-ecran").hidden = p.role !== "manette" || etat.ecrans > 0;
+  peindre($("joueurs-jeu"), t.places.map((x) => { const g = present(x.id); return `<span class="point${x.la ? "" : " absent"}" style="--c:${g?.look.couleur}" title="${e(g?.nom)}"></span>`; }).join(""));
   if (p.code && p.code !== cadre.code) { cadre.code = p.code; cadre.f.contentWindow?.postMessage({ hub: "code", code: p.code }, "*"); }
   if (t.bilan && t.bilan.cle !== cadre.bilan) { cadre.bilan = t.bilan.cle; const premiers = t.bilan.liste.filter((r) => r.rang === 1); $("manche").textContent = `${premiers.length > 1 ? "Égalité" : `${premiers[0].nom} gagne`} ! C'est noté au classement.`; }
 }
@@ -217,11 +205,17 @@ addEventListener("message", (ev) => {
   if (m.hub === "code") dire({ t: "code", partie, code: String(m.code) });
   if (m.hub === "fini") dire({ t: "fini", partie, manche: m.manche, resultats: m.resultats });
   if (m.hub === "fermee") dire({ t: "fermee", partie, v: m.v });
-  if (m.hub === "quitter") { if (ecran) dire({ t: "arreter" }); else retour(); }
+  if (m.hub === "quitter") void sortirDuJeu("arreter");
 });
-const retour = () => { quitteExpres = true; dire({ t: "salle" }); };
-$("retour").onclick = retour;
-$("arreter").onclick = async () => { if (await demander("La partie s'arrête pour tout le monde.", "Arrêter la partie")) dire({ t: "arreter" }); };
+/** Seul le créateur du salon quitte le jeu, et il emmène tout le monde. « arreter » : au salon du jeu, pour rejouer ; « salle » : au salon général. */
+async function sortirDuJeu(quoi) {
+  if (!ecran && !suisChef()) return avis(`Seul l'hôte, ${nomChef()}, peut quitter le jeu.`);
+  if (!etat.table?.bilan && !(await demander("La partie en cours s'arrête pour tout le monde.", quoi === "salle" ? "Changer de jeu" : "Arrêter la partie"))) return;
+  quitteExpres = true; dire({ t: quoi });
+}
+$("retour").onclick = () => void sortirDuJeu("salle"); $("rejouer").onclick = () => void sortirDuJeu("arreter");
+/** L'hôte s'en va seul : la partie continue avec un autre. */
+$("sortir").onclick = async () => { if (await demander(etat.gens.some((g) => g.la && g.id !== moi.id) ? "Tu quittes le salon. La partie continue sans toi, avec un nouvel hôte." : "Tu quittes le salon, et la partie s'arrête.", "Quitter")) { dire({ t: "partir" }); aller("/"); } };
 $("plein").onclick = $("plein-salle").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : (ecran ? document.documentElement : $("jeu")).requestFullscreen()).catch(() => avis("Plein écran indisponible ici."));
 
 // --- Musique
@@ -254,7 +248,7 @@ export function devenirAdmin(oui) { estAdmin = oui; ouvrirAdmin.pret = true; doc
 document.querySelectorAll("[data-admin]").forEach((b) => (b.onclick = ouvrirAdmin));
 
 // --- C'est parti
-let debut = await api("moi").catch(() => null);
+debut = await api("moi").catch(() => null);
 if (!debut) { coupure("Le serveur ne répond pas. Recharge la page dans un instant.", true); $("coupure").querySelector("button").onclick = () => location.reload(); }
 else {
   const ancre = location.hash.slice(1), jeton = ancre === "admin" ? "" : ancre;
@@ -264,8 +258,8 @@ else {
   }
   ({ choix, moi } = debut); devenirAdmin(debut.admin); ouvrirAdmin.pret = debut.adminPret;
   neuf.look = moi ? structuredClone(moi.look) : auHasard({ ...choix, accessoire: ["rien"] }); habiller($("look-entree"), choix, neuf.look);
-  // Page rouverte après une coupure : sa place l'attend, on y retourne tout de suite.
-  if (debut.salon && !/^\/e\//.test(location.pathname)) { situer.pret = debut.salon; history.replaceState(null, "", `/s/${debut.salon}`); }
+  // Page rouverte après une coupure : sa place l'attend, on y retourne tout de suite. Mais un lien de salon passe avant : on change de salon.
+  if (debut.salon && !/^\/[se]\//.test(location.pathname)) { history.replaceState(null, "", `/s/${debut.salon}`); }
   // Le salon d'hier, sous la main.
   const hier = garde.lire("salon", null); if (hier && location.pathname === "/") $("code").value = hier;
   await situer();

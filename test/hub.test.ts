@@ -44,12 +44,17 @@ class Ami {
   static async ecran(salon: string) { const e = new Ami("", salon); await e.venir("ecran"); return e; }
   async venir(quoi = "salon") { this.etat = null; const ws = (this.ws = new WebSocket(`${base.replace("http", "ws")}/temps-reel?${quoi}=${this.salon}`, { headers: { cookie: this.cookie, origin: base } })); ws.on("message", (d) => { const m = JSON.parse(String(d)); this.recus.push(m); if (m.t === "salle") this.etat = m; if (m.t === "fiche") this.fiche = m; }); ws.on("close", (c) => (this.ferme = c)); await attendre(() => this.etat, `${this.nom} dans ${this.salon}`); }
   dire(m: unknown) { this.ws.send(JSON.stringify(m)); }
-  get table() { return this.etat.tables.find((t: any) => t.places.some((p: any) => p.id === this.etat.moi.id)); }
+  get table() { return this.etat.table; }
+  get id() { return this.etat.moi.id; }
+  refus(mot: RegExp) { return attendre(() => this.recus.find((m) => m.t === "erreur" && mot.test(m.texte)), `${this.nom} refusé : ${mot}`); }
   /** Alt+F4 : la connexion meurt sans un mot. */
   tuer() { this.ws.terminate(); }
 }
+/** Le premier choisit le jeu, tout le monde dit « Prêt », et ça part. */
+async function jouer(slug: string, l: Ami[]) { l[0].dire({ t: "choisir", slug }); await attendre(() => l.every((x) => x.table?.slug === slug && !x.table.enJeu)); for (const x of l) x.dire({ t: "pret" }); await attendre(() => l.every((x) => x.etat.partie), `${slug} lancé`); return l[0].etat.partie.id as string; }
 async function attendre<T>(f: () => T, quoi = f.toString()): Promise<T> { for (let i = 0; i < 200; i++) { const v = f(); if (v) return v; await new Promise((ok) => setTimeout(ok, 10)); } throw new Error(`Jamais arrivé : ${quoi}`); }
 
+ATTENTE.hote = 60; // le temps qu'une page se recharge, en plus court
 test("joueurs : un pseudo suffit, l'appareil se souvient, le lien personnel sert une fois", async () => {
   const a = await poster("moi", { nom: "  Zoé  ", look: { couleur: "#3d8bfd", chapeau: "pirate", lunettes: "<script>" } }); assert.equal(a.code, 200); assert.match(a.brut, /HttpOnly; SameSite=Lax/);
   assert.deepEqual([a.corps.moi.nom, a.corps.moi.look.couleur, a.corps.moi.look.chapeau, a.corps.moi.look.lunettes], ["Zoé", "#3d8bfd", "pirate", "rien"]);
@@ -75,7 +80,7 @@ test("salons : chacun le sien, un pseudo en double, on n'est que dans un à la f
   const [un, deux] = [await salonNeuf(), await salonNeuf()]; assert.match(un, /^[A-Z]{4}$/); assert.notEqual(un, deux);
   assert.equal((await fetch(`${base}/api/salon?code=${un.toLowerCase()}`)).status, 200); assert.equal((await fetch(`${base}/api/salon?code=ZZZZZ`)).status, 404); assert.equal((await fetch(`${base}/s/${un}`)).status, 200);
   const [a, b, c] = [await Ami.neuf("Kevin", un), await Ami.neuf("kevin", un), await Ami.neuf("Léa", deux)];
-  assert.equal(b.etat.moi.nom, "kevin 2"); await attendre(() => a.etat.gens.length === 2); assert.equal(c.etat.gens.length, 1); c.dire({ t: "chat", texte: "psst" }); await attendre(() => c.recus.find((m) => m.mot?.texte === "psst")); assert.ok(!a.recus.some((m) => m.mot?.texte === "psst"));
+  assert.equal(b.etat.moi.nom, "kevin 2"); await attendre(() => a.etat.gens.length === 2); assert.equal(c.etat.gens.length, 1); c.dire({ t: "geste", quoi: "salut" }); await attendre(() => c.recus.find((m) => m.t === "geste")); assert.ok(!a.recus.some((m) => m.t === "geste"));
   await poster("moi", { nom: "Kevin", look: { chapeau: "chef" } }, b.cookie); await attendre(() => a.etat.gens.some((g: any) => g.nom === "Kevin 2" && g.look.chapeau === "chef"));
   assert.equal((await moiDe(b.cookie)).salon, un); b.salon = deux; await b.venir(); await attendre(() => a.etat.gens.length === 1 && c.etat.gens.length === 2); assert.equal(b.etat.moi.nom, "Kevin");
   b.dire({ t: "partir" }); await attendre(() => c.etat.gens.length === 1); assert.equal((await moiDe(b.cookie)).salon, null);
@@ -85,58 +90,81 @@ test("salons : chacun le sien, un pseudo en double, on n'est que dans un à la f
 
 test("grand écran : il montre le salon, et porte les jeux à un seul écran", async () => {
   const code = await salonNeuf(), a = await Ami.neuf("Gus", code), b = await Ami.neuf("Ida", code);
-  a.dire({ t: "ouvrir", slug: "tele" }); await attendre(() => a.table); assert.match(a.table.blocage, /grand écran/); b.dire({ t: "rejoindre", table: a.table.id }); await attendre(() => b.table);
-  let e = await Ami.ecran(code); assert.equal(e.etat.moi, null); assert.equal(e.etat.gens.length, 2); await attendre(() => !a.table.blocage); a.dire({ t: "lancer" });
-  await attendre(() => a.etat.partie && b.etat.partie && e.etat.partie); assert.deepEqual([a.etat.partie.role, b.etat.partie.role, e.etat.partie.role], ["manette", "manette", "ecran"]); const partie = e.etat.partie.id; assert.equal(a.etat.partie.id, partie);
+  a.dire({ t: "choisir", slug: "tele" }); await attendre(() => b.table); assert.match(a.table.blocage, /grand écran/); for (const x of [a, b]) x.dire({ t: "pret" }); await attendre(() => a.table.prets.length === 2); assert.equal(a.etat.partie, null);
+  let e = await Ami.ecran(code); assert.equal(e.etat.moi, null); assert.equal(e.etat.gens.length, 2);
+  await attendre(() => a.etat.partie && b.etat.partie && e.etat.partie, "l'écran allumé, ça part tout seul"); assert.deepEqual([a.etat.partie.role, b.etat.partie.role, e.etat.partie.role], ["manette", "manette", "ecran"]); const partie = e.etat.partie.id; assert.equal(a.etat.partie.id, partie);
   e.dire({ t: "session", partie, session: { s: 1 } }); e.dire({ t: "code", partie, code: "ECRAN" }); await attendre(() => b.etat.partie.code === "ECRAN");
   e.tuer(); await attendre(() => a.etat.ecrans === 0); e = await Ami.ecran(code); assert.equal(e.etat.partie.id, partie, "l'écran rechargé reprend le jeu"); e.dire({ t: "entrer" }); await attendre(() => e.fiche); assert.deepEqual(e.fiche.session, { s: 1 });
-  e.dire({ t: "fini", partie, manche: 1, resultats: [{ id: b.etat.moi.id, score: 5 }, { id: a.etat.moi.id, score: 2 }] }); await attendre(() => a.table.bilan); assert.equal(((await (await fetch(`${base}/api/classement?salon=${code}`)).json()) as any)[0].nom, "Ida"); assert.deepEqual(await (await fetch(`${base}/api/classement?salon=${await salonNeuf()}`)).json(), []);
-  e.dire({ t: "chat", texte: "un écran ne parle pas" }); e.dire({ t: "arreter" }); await attendre(() => !a.etat.partie && !e.etat.partie);
-  a.dire({ t: "quitter" }); await attendre(() => !a.table); a.dire({ t: "ouvrir", slug: "faux" }); await attendre(() => a.table && !a.table.blocage); a.dire({ t: "lancer" }); await attendre(() => a.etat.partie); assert.equal(a.etat.partie.role, "joueur"); assert.equal(e.etat.partie, null, "pour un jeu chacun son écran, le grand écran garde le salon");
-  assert.ok(!a.recus.some((m) => m.mot)); for (const x of [a, b, e]) x.tuer();
+  e.dire({ t: "fini", partie, manche: 1, resultats: [{ id: b.id, score: 5 }, { id: a.id, score: 2 }] }); await attendre(() => a.table.bilan); assert.equal(((await (await fetch(`${base}/api/classement?salon=${code}`)).json()) as any)[0].nom, "Ida"); assert.deepEqual(await (await fetch(`${base}/api/classement?salon=${await salonNeuf()}`)).json(), []);
+  e.dire({ t: "geste", quoi: "salut" }); e.dire({ t: "arreter" }); await attendre(() => !a.etat.partie && !e.etat.partie);
+  await jouer("faux", [a, b]); assert.equal(a.etat.partie.role, "joueur"); assert.equal(e.etat.partie, null, "pour un jeu chacun son écran, le grand écran garde le salon");
+  assert.ok(!a.recus.some((m) => m.t === "geste"), "un écran ne fait pas de gestes"); for (const x of [a, b, e]) x.tuer();
 });
 
-test("une partie complète : table, lancement, code, arrivée en cours, résultat, retour", async () => {
-  const code = await salonNeuf(), [a, b, c] = await Promise.all(["Ana", "Bob", "Cléo"].map((n) => Ami.neuf(n, code)));
-  a.dire({ t: "ouvrir", slug: "faux" }); await attendre(() => a.table && b.etat.tables.length); assert.equal(a.table.options.robots, "1");
-  b.dire({ t: "rejoindre", table: a.table.id }); await attendre(() => b.table?.places.length === 2);
-  b.dire({ t: "lancer" }); await attendre(() => b.recus.find((m) => m.t === "erreur" && /hôte/.test(m.texte)));
-  a.dire({ t: "option", id: "robots", valeur: "0" }); a.dire({ t: "option", id: "robots", valeur: "99" }); a.dire({ t: "lancer" });
-  await attendre(() => a.etat.partie && b.etat.partie); assert.equal(a.etat.partie.id, b.etat.partie.id); assert.equal(a.etat.partie.options.robots, "0"); assert.ok(a.etat.partie.hote && !b.etat.partie.hote); assert.equal(c.etat.partie, null);
-  const partie = a.etat.partie.id; a.dire({ t: "code", partie, code: "K7X2" }); await attendre(() => b.etat.partie.code === "K7X2");
-  b.dire({ t: "code", partie, code: "PIRATE" }); c.dire({ t: "rejoindre", table: a.table.id }); await attendre(() => c.etat.partie); assert.equal(c.etat.partie.code, "K7X2"); assert.equal(c.etat.partie.joueurs.length, 3);
+test("une partie : le créateur choisit, chacun dit « Prêt » une fois, tout le salon joue", async () => {
+  const code = await salonNeuf(), a = await Ami.neuf("Ana", code), b = await Ami.neuf("Bob", code); assert.equal(b.etat.chef, a.id);
+  b.dire({ t: "pret" }); b.dire({ t: "choisir", slug: "faux" }); await b.refus(/hôte qui choisit/); assert.equal(b.table, null);
+  a.dire({ t: "choisir", slug: "faux" }); await attendre(() => b.table); assert.equal(a.table.options.robots, "1");
+  b.dire({ t: "option", id: "robots", valeur: "0" }); await b.refus(/réglages/); a.dire({ t: "option", id: "robots", valeur: "0" }); a.dire({ t: "option", id: "robots", valeur: "99" });
+  b.dire({ t: "pret" }); b.dire({ t: "pret" }); await attendre(() => a.table.prets.length === 1); assert.deepEqual(a.table.prets, [b.id], "un deuxième clic ne change rien"); assert.equal(b.etat.partie, null, "on attend tout le monde");
+  a.dire({ t: "pret" }); await attendre(() => a.etat.partie && b.etat.partie); assert.equal(a.etat.partie.id, b.etat.partie.id); assert.equal(a.etat.partie.options.robots, "0"); assert.ok(a.etat.partie.hote && !b.etat.partie.hote);
+  const partie = a.etat.partie.id; a.dire({ t: "code", partie, code: "K7X2" }); await attendre(() => b.etat.partie.code === "K7X2"); b.dire({ t: "code", partie, code: "PIRATE" });
+  const c = await Ami.neuf("Cléo", code); await attendre(() => c.etat.partie, "arrivée en cours, elle joue tout de suite"); assert.equal(c.etat.partie.code, "K7X2"); assert.equal(c.etat.partie.joueurs.length, 3);
   for (const x of [a, b, c]) x.dire({ t: "fini", partie, manche: 1, resultats: [{ nom: "Bob", score: 9 }, { nom: "ana", score: 4 }, { nom: "Robot", score: 99 }, { nom: "Cléo", score: 1 }] });
   await attendre(() => a.table.bilan); assert.deepEqual(a.table.bilan.liste.map((r: any) => `${r.rang}${r.nom}`), ["1Bob", "2Ana", "3Cléo"]);
   const points = (n: string) => (hub.base.classement(code) as any[]).find((x) => x.nom === n); assert.deepEqual([points("Bob").points, points("Bob").parties, points("Bob").victoires], [2, 1, 1], "annoncé trois fois, compté une fois");
   a.dire({ t: "fini", partie, manche: 2, resultats: [{ nom: "Ana", score: 1 }, { nom: "Bob", score: 0 }] }); await attendre(() => points("Ana").parties === 2);
-  a.dire({ t: "salle" }); await attendre(() => !a.etat.partie); assert.ok(a.table.enJeu); a.dire({ t: "rejoindre", table: a.table.id }); await attendre(() => a.etat.partie?.id === partie);
-  a.dire({ t: "arreter" }); await attendre(() => !a.etat.partie && !b.etat.partie && !c.etat.partie); assert.equal(a.table.places.length, 3);
+  // Seul le créateur quitte le jeu. On revient au salon du jeu, et on attend de nouveau tout le monde.
+  for (const t of ["arreter", "salle"]) b.dire({ t }); await b.refus(/quitter le jeu/); await b.refus(/changer de jeu/); assert.ok(b.etat.partie);
+  a.dire({ t: "arreter" }); await attendre(() => [a, b, c].every((x) => !x.etat.partie)); assert.equal(c.table.slug, "faux"); assert.ok(c.table.bilan); assert.deepEqual(c.table.prets, []);
+  a.dire({ t: "pret" }); b.dire({ t: "pret" }); await attendre(() => c.table.prets.length === 2); assert.equal(a.etat.partie, null); c.dire({ t: "pret" }); await attendre(() => [a, b, c].every((x) => x.etat.partie)); assert.notEqual(a.etat.partie.id, partie);
+  a.dire({ t: "salle" }); await attendre(() => [a, b, c].every((x) => !x.etat.partie && !x.table), "tous au salon général");
   for (const x of [a, b, c]) x.tuer();
 });
 
 test("Alt+F4 : la place attend, et on la retrouve depuis un autre appareil", async () => {
-  const code = await salonNeuf(), [a, b] = await Promise.all(["Dan", "Eva"].map((n) => Ami.neuf(n, code)));
-  a.dire({ t: "ouvrir", slug: "faux" }); await attendre(() => a.table); b.dire({ t: "rejoindre", table: a.table.id }); await attendre(() => a.table.places.length === 2); a.dire({ t: "lancer" }); await attendre(() => a.etat.partie && b.etat.partie);
-  const partie = a.etat.partie.id; a.dire({ t: "code", partie, code: "ABCD" }); a.dire({ t: "session", partie, session: { siege: "secret-de-dan" } }); await attendre(() => b.etat.partie.code);
-  a.tuer(); await attendre(() => b.table.places.some((p: any) => !p.la)); salle(code).battre(Date.now() + ATTENTE.table + 1000); assert.ok(salle(code).presents.has(a.etat.moi.id), "en partie, la place attend plus longtemps");
+  const code = await salonNeuf(), a = await Ami.neuf("Dan", code), b = await Ami.neuf("Eva", code), partie = await jouer("faux", [a, b]);
+  a.dire({ t: "code", partie, code: "ABCD" }); a.dire({ t: "session", partie, session: { siege: "secret-de-dan" } }); await attendre(() => b.etat.partie.code);
+  a.tuer(); await attendre(() => b.table.places.some((p: any) => !p.la)); await attendre(() => b.etat.chef === b.id, "quelqu'un remplace le créateur absent"); salle(code).battre(Date.now() + ATTENTE.salle + 1000); assert.ok(salle(code).presents.has(a.id), "en partie, la place attend plus longtemps");
   const { jeton } = (await poster("lien", {}, a.cookie)).corps, repris = await poster("reprendre", { jeton }), ailleurs = new Ami("Dan", code); assert.equal(repris.corps.salon, code); ailleurs.cookie = repris.cookie; await ailleurs.venir();
-  assert.equal(ailleurs.etat.partie.id, partie); ailleurs.dire({ t: "entrer" }); await attendre(() => ailleurs.fiche); assert.deepEqual(ailleurs.fiche.session, { siege: "secret-de-dan" }); assert.equal(ailleurs.fiche.partie.code, "ABCD");
+  assert.equal(ailleurs.etat.chef, a.id, "il redevient celui qui choisit"); assert.equal(ailleurs.etat.partie.id, partie); ailleurs.dire({ t: "entrer" }); await attendre(() => ailleurs.fiche); assert.deepEqual(ailleurs.fiche.session, { siege: "secret-de-dan" }); assert.equal(ailleurs.fiche.partie.code, "ABCD");
   assert.ok(!JSON.stringify(b.recus).includes("secret-de-dan"), "personne d'autre ne voit sa session");
   // Deuxième onglet : le premier est prévenu et lâche la main, la partie continue.
   const deux = new Ami("Dan", code); deux.cookie = ailleurs.cookie; await deux.venir(); await attendre(() => ailleurs.ferme === 4001); assert.equal(deux.etat.partie.id, partie); assert.ok(deux.table.places.every((p: any) => p.la));
-  // L'hôte s'en va pour de bon : quelqu'un d'autre prend le relais.
-  deux.dire({ t: "quitter" }); await attendre(() => b.etat.partie.hote); b.dire({ t: "quitter" }); await attendre(() => !b.etat.tables.length);
-  b.tuer(); await attendre(() => !salle(code).presents.get(b.etat.moi.id)!.lignes.size); salle(code).battre(Date.now() + ATTENTE.salle + 1000); assert.ok(!salle(code).presents.has(b.etat.moi.id)); deux.tuer();
+  // Le créateur s'en va pour de bon : quelqu'un d'autre prend le relais.
+  deux.dire({ t: "partir" }); await attendre(() => b.etat.partie.hote && b.etat.chef === b.id);
+  b.tuer(); await attendre(() => !salle(code).presents.get(b.id)!.lignes.size); salle(code).battre(Date.now() + ATTENTE.partie + 1000); assert.ok(!salle(code).presents.size); salle(code).battre(); assert.equal(salle(code).table, null, "vide, on repart de zéro");
+  // Le même lien un autre jour : c'est toujours son salon, même s'il arrive en deuxième.
+  await b.venir(); assert.equal(b.etat.chef, b.id); const retour = new Ami("Dan", code); retour.cookie = deux.cookie; await retour.venir(); await attendre(() => b.etat.chef === a.id); for (const x of [b, retour]) x.tuer();
 });
 
-test("tables : complète, fermée en cours, hôte parti avant d'ouvrir, jeu mis à jour", async () => {
-  const code = await salonNeuf(), l = await Promise.all(["F1", "F2", "F3", "F4"].map((n) => Ami.neuf(n, code))), [a, b, c, d] = l;
-  a.dire({ t: "ouvrir", slug: "faux" }); await attendre(() => a.table); for (const x of [b, c]) x.dire({ t: "rejoindre", table: a.table.id }); await attendre(() => a.table.places.length === 3);
-  d.dire({ t: "rejoindre", table: a.table.id }); await attendre(() => d.recus.find((m) => m.t === "erreur" && /complète/.test(m.texte)));
-  a.dire({ t: "lancer" }); await attendre(() => b.etat.partie); a.dire({ t: "quitter" }); await attendre(() => b.table && !b.etat.partie); assert.equal(b.table.hote, b.etat.moi.id, "personne ne reste bloqué devant une partie jamais ouverte");
-  b.dire({ t: "lancer" }); await attendre(() => c.etat.partie); hub.salons.vider("faux"); await attendre(() => !c.etat.partie && c.table);
-  d.dire({ t: "ouvrir", slug: "tardif" }); await attendre(() => d.table); d.dire({ t: "lancer" }); await attendre(() => d.etat.partie); a.dire({ t: "rejoindre", table: d.table.id }); await attendre(() => a.recus.find((m) => m.t === "erreur" && /en cours/.test(m.texte)));
-  d.dire({ t: "n'importe quoi" }); d.ws.send("pas du json"); d.ws.send("null"); d.dire({ t: "chat", texte: " coucou " }); await attendre(() => a.recus.find((m) => m.t === "chat" && m.mot?.texte === "coucou")); for (const x of l) x.tuer();
+test("salon du jeu : trop de monde, un absent, partie fermée en cours, créateur parti avant d'ouvrir, jeu mis à jour", async () => {
+  const code = await salonNeuf(), l: Ami[] = []; for (const n of ["F1", "F2", "F3"]) l.push(await Ami.neuf(n, code)); const [a, b, c] = l;
+  a.dire({ t: "choisir", slug: "faux" }); await attendre(() => c.table); for (const x of [a, b]) x.dire({ t: "pret" }); await attendre(() => a.table.prets.length === 2);
+  // Une page qui se recharge ne fait pas partir les autres sans elle ; après un moment, on ne l'attend plus.
+  c.tuer(); await attendre(() => a.etat.gens.some((g: any) => !g.la)); await new Promise((ok) => setTimeout(ok, 80)); assert.equal(a.etat.partie, null); salle(code).battre(Date.now() + ATTENTE.salle + 1000); await attendre(() => a.etat.partie && b.etat.partie);
+  // Avant d'avoir ouvert la partie, l'hôte disparaît : elle se rouvre toute seule avec un autre.
+  const avant = b.etat.partie.id; a.dire({ t: "partir" }); await attendre(() => b.etat.partie && b.etat.partie.id !== avant); assert.equal(b.etat.chef, b.id); assert.ok(b.etat.partie.hote); b.dire({ t: "arreter" }); await attendre(() => !b.etat.partie);
+  await a.venir(); await c.venir(); const d = await Ami.neuf("F4", code); await attendre(() => a.etat.gens.length === 4); assert.match(a.table.blocage, /3 au maximum/); 
+  d.dire({ t: "partir" }); await attendre(() => a.etat.gens.length === 3); await jouer("faux", [a, b, c]); hub.salons.vider("faux"); await attendre(() => !c.etat.partie && c.table);
+  await jouer("tardif", [a, b, c]); await d.venir(); assert.match(d.table.fermee, /en cours/); assert.equal(d.etat.partie, null);
+  a.dire({ t: "fermee", partie: a.etat.partie.id, v: false }); await attendre(() => d.etat.partie, "le jeu rouvre : il entre tout seul");
+  d.dire({ t: "n'importe quoi" }); d.ws.send("pas du json"); d.ws.send("null"); d.dire({ t: "chat", texte: "plus de chat" }); await d.refus(/inconnue/); for (const x of [...l, d]) x.tuer();
+});
+
+test("commencer sans tout le monde : l'hôte n'attend pas un absent, qui peut encore rejoindre", async () => {
+  const code = await salonNeuf(), l: Ami[] = []; for (const n of ["G1", "G2", "G3", "G4"]) l.push(await Ami.neuf(n, code)); const [a, b, c, d] = l;
+  a.dire({ t: "choisir", slug: "faux" }); await attendre(() => d.table); for (const x of [a, b]) x.dire({ t: "pret" }); await attendre(() => a.table.prets.length === 2); assert.match(a.table.blocage, /3 au maximum/);
+  b.dire({ t: "commencer" }); await b.refus(/hôte/); a.dire({ t: "commencer" }); await attendre(() => a.etat.partie && b.etat.partie); assert.equal(a.etat.partie.joueurs.length, 2);
+  await new Promise((ok) => setTimeout(ok, 80)); assert.equal(c.etat.partie, null, "la page oubliée reste dehors"); c.dire({ t: "pret" }); await attendre(() => c.etat.partie, "il revient et clique"); d.dire({ t: "pret" }); await attendre(() => d.table.fermee); assert.equal(d.etat.partie, null);
+  a.dire({ t: "arreter" }); await attendre(() => !a.etat.partie); a.dire({ t: "choisir", slug: "tardif" }); await attendre(() => a.table.slug === "tardif"); a.dire({ t: "commencer" }); await attendre(() => a.etat.partie, "sans avoir dit prêt lui-même"); assert.equal(a.etat.partie.joueurs.length, 1); assert.equal(b.etat.partie, null); for (const x of l) x.tuer();
+});
+
+test("l'hôte s'en va : la partie continue avec un nouvel hôte, une page rechargée n'y change rien", async () => {
+  const code = await salonNeuf(), l: Ami[] = []; for (const n of ["H1", "H2", "H3"]) l.push(await Ami.neuf(n, code)); const [a, b, c] = l, partie = await jouer("faux", l);
+  a.dire({ t: "code", partie, code: "OUVERT" }); await attendre(() => b.etat.partie.code); a.tuer(); await attendre(() => b.table.places.some((p: any) => !p.la)); assert.equal(b.etat.chef, a.id, "il recharge peut-être sa page");
+  await a.venir(); assert.equal(a.etat.chef, a.id); a.tuer(); await attendre(() => !b.etat.gens[0].la); await new Promise((ok) => setTimeout(ok, 90)); salle(code).battre(); await attendre(() => c.etat.chef === b.id && b.etat.partie.hote); assert.equal(c.etat.partie.id, partie, "la même partie continue"); assert.equal(c.etat.partie.code, "OUVERT");
+  b.dire({ t: "partir" }); await attendre(() => c.etat.chef === c.id && c.etat.partie.hote); assert.equal(c.etat.partie.id, partie); c.dire({ t: "arreter" }); await attendre(() => !c.etat.partie); for (const x of l) x.tuer();
 });
 
 test("relais : cadre isolé, page complétée, session jamais transmise", async () => {

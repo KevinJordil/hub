@@ -5,13 +5,13 @@ import { Salle } from "./salle.ts";
 
 const REPOS = 5 * 60_000;
 export class Salons {
-  ouverts = new Map<string, Salle>(); base: Base; jeux: Jeux;
+  ouverts = new Map<string, Salle>(); base: Base; jeux: Jeux; version: string;
   private minuteur = setInterval(() => this.balayer(), 30_000).unref();
-  constructor(base: Base, jeux: Jeux) { this.base = base; this.jeux = jeux; }
+  constructor(base: Base, jeux: Jeux, version = "") { this.base = base; this.jeux = jeux; this.version = version; }
   trouver(code: unknown): Salle | null {
     const c = String(code ?? "").trim().toUpperCase(), deja = this.ouverts.get(c); if (deja) return deja;
     if (!/^[A-Z]{4}$/.test(c) || !this.base.salon(c)) return null;
-    const s = new Salle(this.base, this.jeux, c); this.ouverts.set(c, s); return s;
+    const s = new Salle(this.base, this.jeux, c, this.version); this.ouverts.set(c, s); return s;
   }
   creer() { return this.trouver(this.base.creerSalon())!; }
   /** Là où sa place l'attend. */

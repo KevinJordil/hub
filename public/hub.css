@@ -104,21 +104,20 @@ body[data-vue=jeu] { overflow: hidden; }
 @keyframes pop { from { scale: .5; opacity: 0; } }
 .gestes { position: absolute; z-index: 3; left: 0; right: 0; bottom: .8rem; display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; pointer-events: none; } .gestes button { pointer-events: auto; background: #8a5478; color: #fff; padding: .35rem .8rem; } .gestes button:hover { background: #a5688f; }
 
-.panneau, .scores, #mots, dialog { scrollbar-width: thin; }
+.panneau, .scores, dialog { scrollbar-width: thin; }
 .panneau { margin: 1rem 0 1rem 1rem; max-height: 44dvh; min-height: 11rem; overflow-y: auto; display: grid; gap: .8rem; align-content: start; }
 .fiche { display: grid; grid-template-columns: 11rem 1fr auto; gap: 1.1rem; align-items: start; } .fiche .image { aspect-ratio: 16 / 10; border-radius: .6rem; background: var(--c) center / cover; }
 .fiche h2, .panneau > h2 { font-size: 1.8rem; font-weight: 800; font-stretch: 75%; } .fiche p { max-width: 60ch; } .fiche > div { display: grid; gap: .3rem; } .faire { justify-items: stretch; max-width: 15rem; text-align: center; }
 .deux { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .4rem 1.6rem; }
-.cote { min-height: 0; margin: 1rem 1rem 1rem 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 1rem; } .scores { max-height: 17rem; overflow-y: auto; }
-.tables li, .assis li { display: flex; gap: .6rem; align-items: center; padding: .5rem 0; border-top: 2px solid var(--trait); } .tables li > :last-child, .assis li > :last-child:not(:first-child):not(b) { margin-left: auto; }
+.cote { min-height: 0; margin: 1rem 1rem 1rem 0; display: grid; grid-template-rows: minmax(0, 1fr); gap: 1rem; } .scores { overflow-y: auto; }
+.assis li { display: flex; gap: .6rem; align-items: center; padding: .5rem 0; border-top: 2px solid var(--trait); } .assis li > :last-child:not(:first-child):not(b) { margin-left: auto; }
 .point { flex: none; width: .95rem; height: .95rem; border-radius: 50%; background: var(--c); }
 .reglages { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .5rem .7rem; align-content: start; }
-.lancer { padding: .75rem 1.4rem; font-size: 1.12rem; white-space: nowrap; }
-.chat { display: grid; grid-template-rows: auto 1fr auto; gap: .6rem; min-height: 0; } #mots { overflow-y: auto; display: grid; gap: .3rem; align-content: start; overscroll-behavior: contain; } #mots li { overflow-wrap: anywhere; } #mots b { border-bottom: 3px solid var(--c); } .chat form { display: flex; gap: .4rem; } .chat input { min-width: 0; }
+.lancer { padding: 1rem 1.6rem; font-size: 1.5rem; white-space: nowrap; } .pret { font-size: 1.3rem; font-weight: 750; color: #20693b; }
 .scores li { display: flex; gap: .6rem; align-items: center; padding: .35rem 0; } .scores li b { overflow: hidden; text-overflow: ellipsis; } .scores li span:last-child { margin-left: auto; white-space: nowrap; } .scores h2 { margin-bottom: .4rem; }
 
 /* Grand écran : on montre, on ne touche pas. */
-.affiche { display: none; } body:not(.grand) :is(#plein-salle, .venir), .grand :is(#inviter, .onglets, #ouvrir-ver, .gestes, .panneau, .hall [data-admin], .chat) { display: none; }
+.affiche { display: none; } body:not(.grand) :is(#plein-salle, .venir), .grand :is(#inviter, .onglets, #ouvrir-ver, .gestes, .panneau, .hall [data-admin]) { display: none; }
 .grand .hall { grid-template: "barre barre" auto "scene cote" minmax(0, 1fr) / minmax(0, 1fr) minmax(19rem, 26vw); } .grand .outils { margin-left: auto; } .grand .scene { overflow: hidden; }
 .grand .cote { grid-template-rows: auto minmax(0, 1fr); } .grand .scores { max-height: none; font-size: 1.15em; }
 .grand .affiche { display: grid; gap: .5rem; text-align: center; justify-items: center; } .grand .affiche [data-qr] { width: min(100%, 38dvh); } .grand .affiche h2 { font-size: 1.8rem; font-weight: 800; font-stretch: 75%; }
@@ -140,13 +139,20 @@ dialog[open] { display: grid; gap: 1.1rem; align-content: start; } dialog h2 { f
 pre { margin: 0; padding: .7rem; border-radius: .5rem; background: #1b2226; color: #dfe9e4; font-size: .78rem; max-height: 13rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 details summary { cursor: pointer; font-weight: 650; }
 
+.hote, .perso.chef .nom::after { display: inline-block; padding: 0 .45em; border-radius: .5em; background: var(--moutarde); color: var(--encre); font-size: .8em; font-weight: 750; white-space: nowrap; } .hote:empty { display: none; } .perso.chef .nom::after { content: "👑 hôte"; margin-left: .35em; background: var(--encre); color: #fff; }
+[data-hote] { padding: .3rem .7rem; font-size: 1rem; background: #ffffff1f; color: #fff; } [data-hote].moi { background: #fff; color: var(--encre); }
+
+/* Le salon du jeu : une fois le jeu choisi, on ne voit plus que lui et le bouton « Prêt ». */
+body.choisi:not(.grand) .salle { display: none; } body.choisi:not(.grand) .hall { grid-template: "barre barre" auto "panneau cote" minmax(0, 1fr) / minmax(0, 1fr) 21rem; } body.choisi .panneau { max-height: none; }
+
 /* Petit écran : tout s'empile et la page défile. */
 @media (max-width: 62rem), (max-height: 36rem) {
   .hall { height: auto; min-height: 100dvh; grid-template: "barre" auto "scene" clamp(20rem, 52dvh, 30rem) "panneau" auto "cote" auto / minmax(0, 1fr); }
-  .panneau { margin: .8rem; max-height: none; min-height: 0; } .cote { margin: 0 .8rem .8rem; grid-template-rows: 20rem auto; }
+  body.choisi:not(.grand) .hall { grid-template: "barre" auto "panneau" auto "cote" auto / minmax(0, 1fr); align-content: start; }
+  .panneau { margin: .8rem; max-height: none; min-height: 0; } .cote { margin: 0 .8rem .8rem; grid-template-rows: auto; }
 }
 @media (max-width: 40rem) {
-  .hall .son input { display: none; } .barre-jeu { gap: .3rem; } .barre-jeu button { font-size: .85rem; padding-inline: .55rem; white-space: nowrap; } .outils button, .barre .fort { padding-inline: .7rem; } .look { grid-template-columns: 7rem 1fr; } .apercu svg { width: 6.5rem; height: 8.5rem; } .scan { grid-template-columns: 1fr; justify-items: center; } .scan .qr { width: 11rem; }
+  .hall .son input { display: none; } .barre-jeu { gap: .3rem; flex-wrap: wrap; } .barre-jeu [data-hote] { padding: .25rem .5rem; font-size: .85rem; } .barre-jeu button { font-size: .85rem; padding-inline: .55rem; white-space: nowrap; } .outils button, .barre .fort { padding-inline: .7rem; } .look { grid-template-columns: 7rem 1fr; } .apercu svg { width: 6.5rem; height: 8.5rem; } .scan { grid-template-columns: 1fr; justify-items: center; } .scan .qr { width: 11rem; }
   .barre h1 { font-size: 1.5rem; } .fiche { grid-template-columns: 6.5rem 1fr; gap: .7rem; } .fiche .faire { grid-column: 1 / -1; max-width: none; } .perso { width: 3.7rem; margin: -4.7rem 0 0 -1.85rem; } .borne { width: 8.5rem; } .gestes button { padding: .3rem .6rem; font-size: .9rem; }
   .barre-jeu b, #manche, .joueurs-jeu { display: none; } #plein { margin-left: auto; } .colle { flex-direction: column; } .son input { width: 4.5rem; }
 }

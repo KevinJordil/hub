@@ -5,14 +5,14 @@ export class Personnages {
   gens = new Map(); boite; piece; sol; bornes; moi = "";
   constructor(boite, piece, sol, bornes) { this.boite = boite; this.piece = piece; this.sol = sol; this.bornes = bornes; new ResizeObserver(() => { for (const g of this.gens.values()) this.placer(g, true); }).observe(piece); }
 
-  majour(liste, tables, moi) {
+  majour(liste, tables, moi, hote) {
     this.moi = moi; const vus = new Set();
     for (const p of liste) {
       vus.add(p.id); let g = this.gens.get(p.id); const neuf = !g;
       if (!g) { const el = document.createElement("div"); el.className = "perso"; el.innerHTML = '<div class="fig"></div><span class="nom"></span>'; this.boite.append(el); this.gens.set(p.id, (g = { el, x: p.x, y: p.y, look: "" })); }
       const look = JSON.stringify(p.look);
       if (look !== g.look) { g.look = look; g.el.firstChild.innerHTML = dessiner(p.look); }
-      g.el.children[1].textContent = p.nom; g.el.classList.toggle("moi", p.id === moi); g.el.classList.toggle("absent", !p.la);
+      g.el.children[1].textContent = p.nom; g.el.classList.toggle("moi", p.id === moi); g.el.classList.toggle("absent", !p.la); g.el.classList.toggle("chef", p.id === hote);
       // À une table, on se tient devant la borne.
       const t = tables.find((x) => x.places.some((y) => y.id === p.id)), rang = t ? t.places.findIndex((y) => y.id === p.id) : 0;
       const poste = t ? `${t.slug}/${t.id}/${rang}/${t.places.length}` : "";

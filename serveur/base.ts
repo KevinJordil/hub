@@ -34,10 +34,12 @@ export class Base {
       CREATE TABLE IF NOT EXISTS appareils(jeton TEXT PRIMARY KEY, joueur TEXT NOT NULL REFERENCES joueurs(id) ON DELETE CASCADE);
       CREATE TABLE IF NOT EXISTS admin(seul INTEGER PRIMARY KEY CHECK(seul=1), mdp BLOB NOT NULL, sel BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS admin_sessions(jeton TEXT PRIMARY KEY, fin INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS salons(code TEXT PRIMARY KEY, vu INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS salons(code TEXT PRIMARY KEY, vu INTEGER NOT NULL, createur TEXT);
       CREATE TABLE IF NOT EXISTS manches(id TEXT PRIMARY KEY, salon TEXT NOT NULL REFERENCES salons(code) ON DELETE CASCADE, jeu TEXT NOT NULL, fin INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS points(partie TEXT NOT NULL REFERENCES manches(id) ON DELETE CASCADE, joueur TEXT NOT NULL REFERENCES joueurs(id) ON DELETE CASCADE, rang INTEGER NOT NULL, score REAL, points INTEGER NOT NULL, PRIMARY KEY(partie, joueur));
       CREATE INDEX IF NOT EXISTS manches_salon ON manches(salon);`);
+    // Un hub installé avant que le créateur du salon compte.
+    if (!this.db.prepare("SELECT 1 FROM pragma_table_info('salons') WHERE name='createur'").get()) this.db.exec("ALTER TABLE salons ADD COLUMN createur TEXT");
     this.nettoyer();
   }
   /** Ce qui n'a plus servi depuis longtemps s'efface. */
@@ -69,11 +71,15 @@ export class Base {
   creerSalon(): string {
     for (;;) {
       const code = Array.from(randomBytes(4), (b) => LETTRES[b % LETTRES.length]).join("");
-      if (this.db.prepare("INSERT OR IGNORE INTO salons VALUES(?,?)").run(code, Date.now()).changes) return code;
+      if (this.db.prepare("INSERT OR IGNORE INTO salons(code, vu) VALUES(?,?)").run(code, Date.now()).changes) return code;
     }
   }
   /** Vrai si le salon existe ; il est alors gardé trois mois de plus. */
   salon(code: string) { return this.db.prepare("UPDATE salons SET vu=? WHERE code=?").run(Date.now(), code).changes > 0; }
+
+  /** Le créateur du salon : le premier à y entrer. Il le reste, même s'il revient un autre jour. */
+  signer(code: string, qui: string) { this.db.prepare("UPDATE salons SET createur=? WHERE code=? AND createur IS NULL").run(qui, code); }
+  createur(code: string) { return (this.db.prepare("SELECT createur FROM salons WHERE code=?").get(code)?.createur ?? null) as string | null; }
 
   /** Un point par joueur battu : gagner à six vaut plus que gagner à deux. */
   noter(partie: string, salon: string, jeu: string, liste: Resultat[]) {

@@ -1,6 +1,6 @@
 // Assemble tout : le site, les joueurs, les salons, l'admin, et le relais vers les jeux.
 import http from "node:http";
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,10 +27,14 @@ class Refus extends Error { code: number; constructor(code: number, mot: string)
 export type Reglages = { port: number; jeux: string; base: string; adresses?: Record<string, string>; atelier?: string | null; cleAtelier?: string; codeAdmin?: string };
 
 export async function demarrer(r: Reglages) {
-  const base = new Base(r.base), jeux = new Jeux(r.jeux, r.adresses), relais = new Relais(jeux), salons = new Salons(base, jeux), atelier = new Atelier(r.atelier ?? null, r.cleAtelier ?? "");
+  const base = new Base(r.base), jeux = new Jeux(r.jeux, r.adresses), relais = new Relais(jeux), atelier = new Atelier(r.atelier ?? null, r.cleAtelier ?? "");
   // Le mot de passe admin se choisit avec ce code : écrit dans le journal au premier démarrage, ou fixé dans .env (utile aussi si on l'a oublié).
   let codeAdmin = r.codeAdmin ?? (base.adminPret ? null : randomBytes(5).toString("hex"));
   const site = new Map(SITE.map((nom) => { const corps = readFileSync(nom === "qr.js" ? fileURLToPath(import.meta.resolve("qrcode-generator")) : join(PUBLIC, nom)), type = TYPES[nom.split(".").pop()!]; return [`/${nom === "index.html" ? "" : nom}`, { corps, type, zip: /text|svg/.test(type) ? gzipSync(corps) : null }]; }));
+
+  // Change avec le site : une page ouverte avant une mise à jour sait qu'elle doit se recharger.
+  const empreinte = createHash("sha256"); for (const [nom, p] of site) empreinte.update(nom).update(p.corps);
+  const version = empreinte.digest("hex").slice(0, 12), salons = new Salons(base, jeux, version);
 
   // --- Trop d'essais ratés : on attend cinq minutes. Large, car toute une maison partage la même adresse.
   const rates = new Map<string, number>(), oubli = setInterval(() => rates.clear(), 5 * 60_000).unref(), menage = setInterval(() => base.nettoyer(), 24 * 3600_000).unref();
@@ -74,6 +78,8 @@ export async function demarrer(r: Reglages) {
     },
     async "admin/choisir"({ m, req, admin }) {
       const cle = `a:${adresse(req)}`; freiner(cle, 15);
+      // Choisi entre-temps avec mot-de-passe.sh : le code du journal ne sert plus.
+      if (!r.codeAdmin && base.adminPret) codeAdmin = null;
       const dit = Buffer.from(String(m.code ?? "").trim()), attendu = Buffer.from(codeAdmin ?? "");
       if (!admin && (!codeAdmin || dit.length !== attendu.length || !timingSafeEqual(dit, attendu))) { compter(cle); throw new Refus(403, "Ce n'est pas le bon code."); }
       await base.changerMdp(mdpValable(m.mdp)); codeAdmin = null; return { corps: {}, hub_admin: base.ouvrirAdmin() };
@@ -81,7 +87,7 @@ export async function demarrer(r: Reglages) {
     "admin/sortir"({ admin }) { if (admin) base.fermerAdmin(admin); return { corps: {}, hub_admin: "" }; },
     async "admin/jeu"({ m, admin }) {
       exigerAdmin(admin);
-      if (!["ajouter", "maj", "retirer", "redemarrer", "verifier"].includes(m.action)) throw new Refus(400, "Action inconnue.");
+      if (!["ajouter", "maj", "retirer", "redemarrer", "verifier", "maj-hub"].includes(m.action)) throw new Refus(400, "Action inconnue.");
       try { return { corps: await atelier.demander(m.action, { url: m.url, slug: m.slug }) }; } catch (e) { throw new Refus(400, (e as Error).message); }
     },
   };
@@ -110,10 +116,10 @@ export async function demarrer(r: Reglages) {
         return repondre(200, page.type, zip ? page.zip! : page.corps, { vary: "accept-encoding", ...(zip && { "content-encoding": "gzip" }), ...(/\.woff2$/.test(chemin) && { "cache-control": "public, max-age=604800" }) });
       }
       if (chemin === "/sante") return json(200, { ok: true, salons: salons.ouverts.size, jeux: [...jeux.liste.values()].filter((j) => j.enLigne).length });
-      if (chemin === "/api/moi") return json(200, { moi, choix: LOOK, salon: moi && (salons.ouEst(moi.id)?.code ?? null), admin: !!admin, adminPret: base.adminPret });
+      if (chemin === "/api/moi") return json(200, { moi, choix: LOOK, salon: moi && (salons.ouEst(moi.id)?.code ?? null), admin: !!admin, adminPret: base.adminPret, version });
       if (chemin === "/api/salon") return json(200, { code: salonOu(url.searchParams.get("code"), req).code });
       if (chemin === "/api/classement") return json(200, base.classement(salonOu(url.searchParams.get("salon"), req).code, url.searchParams.get("jeu") || null));
-      if (chemin === "/api/admin") { exigerAdmin(admin); return json(200, { atelier: atelier.joignable, salons: [...salons.ouverts.values()].map((x) => ({ code: x.code, gens: x.presents.size })).filter((x) => x.gens), jeux: atelier.etats.map((e) => ({ ...e, joueurs: salons.jouentA(e.slug), enLigne: jeux.liste.get(e.slug)?.enLigne ?? false })) }); }
+      if (chemin === "/api/admin") { exigerAdmin(admin); return json(200, { version, hub: atelier.hub, atelier: atelier.joignable, salons: [...salons.ouverts.values()].map((x) => ({ code: x.code, gens: x.presents.size })).filter((x) => x.gens), jeux: atelier.etats.map((e) => ({ ...e, joueurs: salons.jouentA(e.slug), enLigne: jeux.liste.get(e.slug)?.enLigne ?? false })) }); }
       const deJeu = /^\/jeux\/([a-z0-9-]+)\/([a-z.]+)$/.exec(chemin), corps = deJeu && (await jeux.fichier(deJeu[1], deJeu[2]));
       if (corps) return repondre(200, TYPES[deJeu![2].split(".").pop()!], corps, /pont/.test(deJeu![2]) ? {} : { "cache-control": "public, max-age=300" });
       repondre(404, "text/plain; charset=utf-8", "Introuvable.");

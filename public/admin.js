@@ -1,8 +1,8 @@
 // Gérer les jeux. Tout est vérifié par le serveur ; ici on ne fait qu'afficher et demander.
-import { api, avis, demander, devenirAdmin, e, peindre } from "/hub.js";
+import { api, avis, demander, devenirAdmin, e, peindre, perimee } from "/hub.js";
 
 const d = document.getElementById("admin"), quand = (t) => new Date(t).toLocaleString("fr-CH", { dateStyle: "medium", timeStyle: "short" });
-let etat = null, minuteur = 0;
+let etat = null, minuteur = 0, enTravaux = false;
 function ligneJeu(j) {
   const travaille = j.etat === "travail" || j.etat === "attente";
   const [classe, mot] = travaille ? ["neuf", `${j.etape || "En attente"}…`] : j.etat === "erreur" ? ["rate", j.version ? "La mise à jour a échoué, l'ancienne version tourne toujours" : "L'installation a échoué"] : j.dispo ? ["neuf", "Une nouvelle version est disponible"] : j.enLigne ? ["ok", "En marche, à jour"] : ["neuf", "Démarre…"];
@@ -13,9 +13,18 @@ function ligneJeu(j) {
     ${j.version ? `<button data-jeu="redemarrer" data-slug="${j.slug}" ${travaille ? "disabled" : ""}>Redémarrer</button>` : ""}<button class="danger" data-jeu="retirer" data-slug="${j.slug}" ${j.etat === "travail" ? "disabled" : ""}>Retirer</button>${j.joueurs ? `<span class="note">${j.joueurs} en train de jouer</span>` : ""}</div></li>`;
 }
 
+function ligneHub(h) {
+  const travaille = h.etat === "travail", [classe, mot] = travaille ? ["neuf", `${h.etape}…`] : h.etat === "erreur" ? ["rate", "La mise à jour a échoué, rien n'a été cassé"] : h.dispo ? ["neuf", "Une nouvelle version est disponible"] : ["ok", "À jour"];
+  return `<div class="rangee"><h3>Le Hub</h3><span class="etat ${classe}">${e(mot)}</span></div>${h.version ? `<p class="note">${e(h.version.sujet)}<br>${e(h.version.commit.slice(0, 7))}, ${e(quand(h.version.date))}</p>` : ""}
+    ${h.erreur ? `<pre>${e(h.erreur)}</pre>` : ""}${travaille && h.journal.length ? `<pre>${e(h.journal.slice(-8).join("\n"))}</pre>` : ""}
+    <div class="rangee"><button class="${h.dispo || h.etat === "erreur" ? "fort" : ""}" data-hub data-cle="maj-hub" ${travaille || (!h.dispo && h.etat !== "erreur") ? "disabled" : ""}>Mettre à jour le Hub</button></div>`;
+}
+
 async function rafraichir() {
   if (!d.open || !d.querySelector(".jeux")) return;
-  try { etat = await api("admin"); } catch (x) { if (x.code === 403) { d.close(); devenirAdmin(false); } return avis(x.message); }
+  try { etat = await api("admin"); } catch (x) { if (x.code === 403) { d.close(); devenirAdmin(false); } if (enTravaux && !x.code) return (d.querySelector(".lehub .etat").textContent = "Le site redémarre…"); return avis(x.message); }
+  if (perimee(etat.version)) return location.reload();
+  enTravaux = etat.hub?.etat === "travail"; d.querySelector(".lehub").hidden = !etat.hub; if (etat.hub) peindre(d.querySelector(".lehub"), ligneHub(etat.hub));
   peindre(d.querySelector(".jeux"), etat.jeux.length ? etat.jeux.map(ligneJeu).join("") : `<li class="note">${etat.atelier ? "Aucun jeu installé." : "L'atelier ne répond pas : regarde « docker compose logs atelier »."}</li>`);
   d.querySelector(".salons").textContent = etat.salons.length ? `En ce moment : ${etat.salons.map((x) => `${x.code} (${x.gens})`).join(", ")}` : "Personne n'est dans un salon.";
 }
@@ -26,6 +35,11 @@ d.addEventListener("click", async (ev) => {
   try {
     if (b.dataset.ferme !== undefined) return d.close();
     if (b.dataset.verifie !== undefined) { b.disabled = true; await api("admin/jeu", { action: "verifier" }).finally(() => (b.disabled = false)); avis("Vérification faite."); }
+    if (b.dataset.hub !== undefined) {
+      const n = etat.salons.reduce((t, x) => t + x.gens, 0);
+      if (!(await demander(`Le site redémarre à la fin, et les parties en cours sont coupées.${n ? ` ${n} ${n > 1 ? "personnes sont" : "personne est"} dans un salon.` : ""}`, "Mettre à jour"))) return;
+      await api("admin/jeu", { action: "maj-hub" });
+    }
     if (jeu) {
       const joueurs = etat.jeux.find((j) => j.slug === slug)?.joueurs, coupe = joueurs ? ` ${joueurs} ${joueurs > 1 ? "personnes jouent : leur partie sera coupée" : "personne joue : sa partie sera coupée"}.` : "";
       if (jeu === "retirer" && !(await demander(`Le jeu ${slug} disparaît de la salle.${coupe} Tu pourras le rajouter avec son adresse.`, "Retirer le jeu"))) return;
@@ -45,7 +59,8 @@ function porte(pret) {
   if (pret) formulaire(".entrer", async (f) => { await api("admin/entrer", { mdp: f.mdp.value }); entrer(); }); else formulaire(".choisir", async (f) => { await api("admin/choisir", { code: f.code.value, mdp: f.mdp.value }); entrer(); });
 }
 function bureau() {
-  d.innerHTML = `<div class="tete"><h2>Gérer les jeux</h2><button data-ferme>Fermer</button></div>
+  d.innerHTML = `<div class="tete"><h2>Admin</h2><button data-ferme>Fermer</button></div>
+    <section class="lehub" hidden></section>
     <form class="ajouter"><section><label for="url">Ajouter un jeu</label><div class="colle"><input id="url" name="url" type="text" spellcheck="false" placeholder="https://github.com/pseudo/mon-jeu" autocomplete="off" required><button class="fort">Ajouter ce jeu</button></div><p class="note">L'adresse du dépôt Git, public ou privé si ton compte GitHub y a accès. Il doit contenir un Dockerfile, et un dossier hub/ pour le nom, l'image et le lien avec la salle.</p></section></form>
     <section><div class="tete"><h3>Jeux installés</h3><button data-verifie>Chercher des mises à jour</button></div><ol class="liste jeux"></ol></section><p class="note salons"></p>
     <details><summary>Mot de passe et déconnexion</summary><form class="mdp"><section><label>Nouveau mot de passe<input name="mdp" type="password" minlength="8" autocomplete="new-password" required></label><button>Changer le mot de passe</button></section></form><button class="danger" data-sortir>Sortir du mode admin</button></details>`;

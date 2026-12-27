@@ -3,10 +3,10 @@
 import { createServer } from "node:http";
 import { execFile } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { copyFile, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { EtatJeu } from "../serveur/atelier.ts";
+import type { EtatHub, EtatJeu } from "../serveur/atelier.ts";
 import { lireAdresse } from "./adresse.ts";
 
 const env = process.env, ICI = env.ATELIER_DOSSIER ?? "/atelier", JEUX = env.JEUX ?? "/jeux", RACINE = join(import.meta.dirname, "..");
@@ -27,13 +27,13 @@ const premier = !existsSync(FICHIER);
 if (!premier) for (const j of JSON.parse(readFileSync(FICHIER, "utf8")) as EtatJeu[]) jeux.set(j.slug, { branche: "", sous: "", ...j, etat: j.etat === "travail" || j.etat === "attente" ? (j.version ? "marche" : "erreur") : j.etat, etape: "", erreur: j.version ? j.erreur : (j.erreur ?? "Interrompu. Relance la mise à jour."), journal: [] });
 const garder = async () => { await writeFile(FICHIER + ".neuf", JSON.stringify([...jeux.values()].map((j) => ({ ...j, journal: [] })))); await rename(FICHIER + ".neuf", FICHIER); };
 
-function lancer(commande: string, args: string[], { minutes = 1, journal = null as string[] | null, dossier = undefined as string | undefined, acces = commande === "git" && !!jeton } = {}): Promise<string> {
+function lancer(commande: string, args: string[], { minutes = 1, journal = null as string[] | null, dossier = undefined as string | undefined, qui = {} as { uid?: number; gid?: number }, acces = commande === "git" && !!jeton } = {}): Promise<string> {
   return new Promise((ok, non) => {
-    const p = execFile(commande, args, { timeout: minutes * 60_000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024, cwd: dossier, env: { ...env, GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: "https", GIT_CONFIG_NOSYSTEM: "1", BUILDKIT_PROGRESS: "plain", DOCKER_CLI_HINTS: "false", ...(acces && accesGit) } }, (e, sortie, erreurs) => {
+    const p = execFile(commande, args, { timeout: minutes * 60_000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024, cwd: dossier, ...qui, env: { ...env, ...(qui.uid !== undefined && { HOME: "/tmp" }), GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: "https", GIT_CONFIG_NOSYSTEM: "1", BUILDKIT_PROGRESS: "plain", DOCKER_CLI_HINTS: "false", ...(acces && accesGit) } }, (e, sortie, erreurs) => {
       if (!e) return ok(sortie.trim());
       if (/could not read Username|Repository not found|Authentication failed|error: 40[13]/i.test(erreurs)) {
         // Une connexion expirée ferait refuser même les dépôts publics : on retente sans elle.
-        if (acces) return ok(lancer(commande, args, { minutes, journal, dossier, acces: false }));
+        if (acces) return ok(lancer(commande, args, { minutes, journal, dossier, qui, acces: false }));
         return non(new Error(jeton ? "GitHub refuse l'accès : ce dépôt n'existe pas, ou ton compte GitHub n'y a pas droit. Si ta connexion a changé, relance « sh github.sh » sur le serveur." : "Ce dépôt est privé, ou n'existe pas. S'il est privé et que ton compte y a accès, lance « sh github.sh » sur le serveur."));
       }
       non(new Error(e.killed ? `Trop long : arrêté après ${minutes} minutes.` : (erreurs || sortie || e.message).trim().split("\n").slice(-6).join("\n").slice(-900)));
@@ -59,7 +59,10 @@ async function prendreFiche(slug: string, source: string, git: string) {
   return { fiche, poser: async () => { const fini = join(JEUX, slug); await rm(fini, { recursive: true, force: true }); await rename(cible, fini); } };
 }
 
-const leHub = async () => (await docker("ps", "-q", "--filter", "label=hub.role=hub")).split("\n")[0];
+// Son propre projet Compose : un deuxième hub sur la même machine ne se mélange pas avec celui-ci.
+const etiquette = (nom: string) => docker("inspect", "-f", `{{index .Config.Labels "com.docker.compose.${nom}"}}`, env.HOSTNAME ?? "").catch(() => "");
+const projet = await etiquette("project");
+const leHub = async () => (await docker("ps", "-q", "--filter", "label=hub.role=hub", ...(projet ? ["--filter", `label=com.docker.compose.project=${projet}`] : []))).split("\n")[0];
 async function brancherHub(slug: string) {
   const reseau = PREFIXE + slug, hub = await leHub(); if (!hub) return;
   const reseaux = Object.keys(JSON.parse(await docker("inspect", "-f", "{{json .NetworkSettings.Networks}}", hub)));
@@ -150,6 +153,51 @@ async function veiller() {
   }
 }
 
+// --- Le hub lui-même, toujours depuis la branche main de son dépôt. Son dossier sur le serveur est monté ici.
+const DEPOT = env.DEPOT ?? "/depot", MAJ = `${projet || "hub"}-maj`;
+const lui: EtatHub = { etat: "marche", etape: "", erreur: null, version: null, dispo: null, journal: [] };
+/** Git travaille au nom du propriétaire du dossier : rien n'y devient la propriété de root. */
+const gitIci = async (...args: string[]) => { const { uid, gid } = await stat(DEPOT); return lancer("git", ["--no-optional-locks", ...args], { dossier: DEPOT, qui: { uid, gid }, minutes: 5 }); };
+const adresseHub = async () => lireAdresse(await gitIci("remote", "get-url", "origin")).git;
+async function verifierHub() {
+  if (lui.etat === "travail") return;
+  try {
+    const [commit, sujet, date] = (await gitIci("log", "-1", "--format=%H%x00%s%x00%cI")).split("\0"); lui.version = { commit, sujet: sujet.slice(0, 160), date };
+    const tete = (await lancer("git", ["ls-remote", "--", await adresseHub(), "refs/heads/main"])).split(/\s/)[0];
+    if (/^[0-9a-f]{40}$/.test(tete)) lui.dispo = tete === commit || (await sansBruit(gitIci("merge-base", "--is-ancestor", tete, "HEAD"))) ? null : tete;
+  } catch (e) { console.error("Version du hub :", (e as Error).message); }
+}
+async function majHub() {
+  const source = join(ICI, "source", ".hub"), essai = `${MAJ}-essai`, etape = (e: string) => { lui.etape = e; lui.journal.push(`— ${e}`); };
+  Object.assign(lui, { etat: "travail", erreur: null, journal: [] });
+  try {
+    etape("Vérification");
+    const hote = await etiquette("project.working_dir"), hub = await leHub(); if (!hote || !hub) throw new Error("Le hub n'a pas été lancé avec Docker Compose : mets-le à jour sur le serveur.");
+    const branche = await gitIci("rev-parse", "--abbrev-ref", "HEAD"); if (branche !== "main") throw new Error(`Sur le serveur, le dossier du hub est sur la branche « ${branche} » au lieu de main. Fais « git switch main » dans ce dossier.`);
+    const touches = await gitIci("status", "--porcelain", "--untracked-files=no"); if (touches) throw new Error(`Des fichiers du hub ont été changés sur le serveur. Enregistre-les dans Git d'abord, pour ne pas les perdre :\n${touches}`);
+    etape("Téléchargement");
+    const adresse = await adresseHub(); await rm(source, { recursive: true, force: true }); await mkdir(join(ICI, "source"), { recursive: true });
+    await lancer("git", ["-c", "core.symlinks=false", "clone", "--depth", "1", "--single-branch", "--branch", "main", "--", adresse, source], { minutes: 10, journal: lui.journal });
+    const commit = await lancer("git", ["rev-parse", "HEAD"], { dossier: source }); await gitIci("fetch", "--", adresse, "main");
+    if (!(await sansBruit(gitIci("merge-base", "--is-ancestor", "HEAD", commit)))) throw new Error("Le serveur a des changements qui ne sont pas sur main. Envoie-les d'abord sur GitHub.");
+    etape("Construction");
+    const images: [string, string][] = [["hub", await docker("inspect", "-f", "{{.Config.Image}}", hub)], ["atelier", await docker("inspect", "-f", "{{.Config.Image}}", env.HOSTNAME ?? "")]];
+    for (const [cible, image] of images) await lancer("docker", ["build", "--pull", "--target", cible, "-t", `${image}:neuf`, source], { minutes: 25, journal: lui.journal });
+    etape("Essai de la nouvelle version");
+    await sansBruit(docker("rm", "-f", essai)); await docker("run", "-d", "--name", essai, "--network", "none", "--read-only", "--tmpfs", "/tmp", "--tmpfs", "/jeux", "-e", "BASE=/tmp/hub.db", `${images[0][1]}:neuf`);
+    let debout = false; for (let i = 0; i < 20 && !debout; i++) { await new Promise((ok) => setTimeout(ok, 1000)); debout = await sansBruit(docker("exec", essai, "node", "-e", 'fetch("http://127.0.0.1:8080/sante").then(r=>process.exit(r.ok?0:1),()=>process.exit(1))')); }
+    if (!debout) throw new Error(`La nouvelle version ne démarre pas. Ce qu'elle a dit :\n${await dernieresLignes(essai)}`);
+    await docker("rm", "-f", essai);
+    etape("Remplacement, le site revient dans quelques secondes");
+    await gitIci("merge", "--ff-only", commit); for (const [, image] of images) await docker("tag", `${image}:neuf`, `${image}:latest`);
+    // L'atelier va être remplacé lui aussi : c'est un conteneur à part qui finit le travail, sans mourir avec lui.
+    await sansBruit(docker("rm", "-f", MAJ)); await docker("run", "-d", "--name", MAJ, "-v", "/var/run/docker.sock:/var/run/docker.sock", "-v", `${hote}:${hote}`, "-w", hote, `${images[1][1]}:neuf`, "docker", "compose", ...(projet ? ["-p", projet] : []), "up", "-d", "--no-build");
+    if ((await lancer("docker", ["wait", MAJ], { minutes: 5 })) !== "0") throw new Error(`Le remplacement a échoué :\n${await dernieresLignes(MAJ)}`);
+    Object.assign(lui, { etat: "marche", etape: "" });
+  } catch (e) { await sansBruit(docker("rm", "-f", essai)); Object.assign(lui, { etat: "erreur", etape: "", erreur: (e as Error).message }); }
+  await rm(source, { recursive: true, force: true }); if (lui.etat === "marche") await verifierHub();
+}
+
 const actions: Record<string, (m: any) => unknown> = {
   ajouter(m) {
     const { git, slug, branche, sous } = lireAdresse(m.url), deja = jeux.get(slug);
@@ -160,7 +208,8 @@ const actions: Record<string, (m: any) => unknown> = {
   maj(m) { const j = trouver(m); if (j.etat === "travail" || j.etat === "attente") throw new Error("C'est déjà en cours."); mettreEnFile(j); return {}; },
   retirer(m) { const j = trouver(m); if (j.etat === "travail") throw new Error("Attends la fin de l'installation."); enFile(() => retirer(j.slug)); return {}; },
   redemarrer(m) { const j = trouver(m); enFile(async () => { await docker("restart", "-t", "5", PREFIXE + j.slug); j.bascules++; await garder(); }); return {}; },
-  async verifier() { await Promise.all([...jeux.values()].map(verifier)); return {}; },
+  async verifier() { await Promise.all([verifierHub(), ...[...jeux.values()].map(verifier)]); return {}; },
+  "maj-hub"() { if (lui.etat === "travail") throw new Error("C'est déjà en cours."); Object.assign(lui, { etat: "travail", etape: "En attente", erreur: null, journal: [] }); enFile(majHub); return {}; },
 };
 const trouver = (m: any) => { const j = jeux.get(String(m?.slug)); if (!j) throw new Error("Jeu inconnu."); return j; };
 
@@ -168,7 +217,7 @@ createServer(async (req, res) => {
   const dire = (code: number, corps: unknown) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(corps)); };
   const dit = Buffer.from(String(req.headers.authorization ?? "")), attendu = Buffer.from(`Bearer ${cle}`);
   if (dit.length !== attendu.length || !timingSafeEqual(dit, attendu)) return dire(401, { erreur: "Refusé." });
-  if (req.method === "GET") return dire(200, { jeux: [...jeux.values()] });
+  if (req.method === "GET") return dire(200, { jeux: [...jeux.values()], hub: lui });
   try {
     let corps = ""; for await (const b of req) { corps += b; if (corps.length > 4000) throw new Error("Trop long."); }
     const f = Object.hasOwn(actions, req.url!.slice(1)) ? actions[req.url!.slice(1)] : null; if (!f) return dire(404, { erreur: "Inconnu." });
@@ -181,5 +230,7 @@ if (premier && env.JEUX_INITIAUX !== "aucun") for (const [slug, git] of Object.e
 if (jeton) for (const j of jeux.values()) if (!j.version && j.etat === "erreur") mettreEnFile(j);
 await garder();
 enFile(veiller); setInterval(() => enFile(veiller), 20_000);
-setInterval(() => { for (const j of jeux.values()) void verifier(j); }, 5 * 60_000);
+setInterval(() => { void verifierHub(); for (const j of jeux.values()) void verifier(j); }, 5 * 60_000);
+// Ce qu'une mise à jour du hub a laissé derrière elle, une fois finie.
+void verifierHub(); setTimeout(() => void sansBruit(docker("rm", MAJ)), 60_000);
 for (const s of ["SIGINT", "SIGTERM"] as const) process.on(s, () => process.exit(0));

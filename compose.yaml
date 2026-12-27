@@ -25,7 +25,7 @@ services:
     restart: unless-stopped
     environment:
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
-    volumes: ["/var/run/docker.sock:/var/run/docker.sock", "atelier:/atelier", "jeux:/jeux", "cle:/cle"]
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock", "atelier:/atelier", "jeux:/jeux", "cle:/cle", ".:/depot"]
     networks: [atelier]
     security_opt: ["no-new-privileges:true"]
 

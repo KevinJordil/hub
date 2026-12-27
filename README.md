@@ -4,16 +4,16 @@ Un seul site pour tous nos mini-jeux : une salle d'arcade où tout le monde se r
 
 - **Pas de compte** : un pseudo, un petit ver de terre à habiller, et on y est.
 - **Les salons** : on en crée un en un clic, on invite avec un lien, un code à quatre lettres ou un carré à scanner. Le même lien resservira la prochaine fois, classement compris.
-- **La salle** : on se balade devant les bornes, on discute, on danse, il y a de la musique.
-- **Les tables** : quelqu'un ouvre une table devant une borne, les autres rejoignent, l'hôte lance. On peut entrer en cours de partie si le jeu le permet.
+- **La salle** : on se balade devant les bornes, on fait coucou, on danse, il y a de la musique.
+- **Un seul jeu à la fois** : le créateur du salon clique sur une borne, chacun clique sur « Prêt », et ça part quand tout le monde l'a fait (ou quand l'hôte décide de commencer sans les absents). Tout le salon joue. Après la partie, « Rejouer » ou « Changer de jeu », au choix du créateur.
 - **Rien ne se perd** : page fermée, ordinateur planté… on rouvre le site et on reprend sa place.
 - **Les jeux** : un dépôt Git et un conteneur Docker chacun. L'admin les ajoute avec leur adresse et les met à jour avec un bouton.
 
 ## Jouer
 
-**Chacun chez soi.** « Créer un salon », puis « Inviter » : envoie le lien à tes amis.
+**Chacun chez soi.** « Créer un salon », puis « Inviter » : envoie le lien à tes amis. Un clic dessus les amène directement dans ton salon, même s'ils étaient dans un autre.
 
-**Tous dans la même pièce, avec un beamer ou une télé.** Sur l'ordinateur branché au grand écran : « Ouvrir un salon sur grand écran ». Il affiche la salle et un carré à scanner ; chacun entre avec son téléphone, qui sert à choisir et lancer les jeux. On peut aussi afficher un salon déjà ouvert : « Inviter », puis « Afficher sur grand écran ».
+**Tous dans la même pièce, avec un beamer ou une télé.** Sur l'ordinateur branché au grand écran : « Ouvrir un salon sur grand écran ». Il affiche la salle et un carré à scanner ; chacun entre avec son téléphone, qui sert à dire « Prêt » et à jouer. On peut aussi afficher un salon déjà ouvert : « Inviter », puis « Afficher sur grand écran ».
 
 Il y a deux sortes de jeux : ceux où **chacun joue sur son écran**, et ceux à **un seul écran**, où le jeu est sur la télé et les téléphones servent de manettes. Chaque sorte a son onglet dans la salle. Les quatre premiers sont de la première sorte. Apex Rush, Colosses et High Tide se jouent au clavier et à la souris ; P'tites Cordes se joue aussi au doigt.
 
@@ -46,12 +46,15 @@ La connexion est recopiée dans `.env`, lisible par toi seul et ignoré par Git.
 
 ### L'admin
 
-Seul l'admin a un mot de passe. La première fois :
+Seul l'admin a un mot de passe. Pour le choisir, ou en changer si tu l'as oublié, sur le serveur :
 
-1. Cherche le code dans le journal : `docker compose logs hub`
-2. Sur la page d'accueil du site, clique sur « Admin », tape ce code et choisis ton mot de passe. Le code ne sert qu'une fois.
+```sh
+sh mot-de-passe.sh
+```
 
-Mot de passe oublié ? Mets un code de ton choix après `CODE_ADMIN=` dans `.env`, relance `docker compose up -d`, ouvre `https://ton-site/#admin` et choisis un nouveau mot de passe. Vide ensuite `CODE_ADMIN` et relance.
+Puis, sur la page d'accueil du site : « Admin », et ce mot de passe.
+
+Sans terminal sur le serveur, on peut aussi passer par un code : celui du premier démarrage est dans `docker compose logs hub`, ou mets le tien après `CODE_ADMIN=` dans `.env` et relance `docker compose up -d`. Ouvre `https://ton-site/#admin`, tape le code et choisis ton mot de passe. Vide ensuite `CODE_ADMIN` et relance.
 
 ### Le mettre sur ton domaine
 
@@ -78,6 +81,8 @@ Avec un autre proxy : laisse passer les WebSockets, garde l'en-tête `Host`, et 
 Pour préparer un jeu : [docs/AJOUTER-UN-JEU.md](docs/AJOUTER-UN-JEU.md).
 
 ## Mettre à jour le hub, sauvegarder
+
+« Admin », puis « Mettre à jour le Hub » : il prend la dernière version de `main`, l'essaie, et ne remplace l'ancienne que si elle démarre. Ou, sur le serveur :
 
 ```sh
 git pull && docker compose up -d --build

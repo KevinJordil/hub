@@ -14,7 +14,7 @@ HEALTHCHECK --interval=20s --timeout=4s --start-period=10s CMD wget -qO /dev/nul
 CMD ["node", "serveur/index.ts"]
 
 FROM commun AS atelier
-RUN apk add --no-cache git docker-cli docker-cli-buildx
+RUN apk add --no-cache git docker-cli docker-cli-buildx docker-cli-compose
 COPY package.json ./
 COPY serveur ./serveur
 COPY atelier ./atelier

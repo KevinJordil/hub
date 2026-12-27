@@ -31,7 +31,7 @@
 <div id="hall" class="hall">
   <header class="barre">
     <h1>Le Hub</h1>
-    <button id="inviter" class="fort">Inviter, salon <span data-code></span></button>
+    <button id="inviter" class="fort">Inviter, salon <span data-code></span></button><span data-hote class="hote"></span>
     <div class="outils">
       <div class="son"><button id="musique" aria-pressed="false">Musique</button><input id="volume" type="range" min="0" max="100" aria-label="Volume de la musique"></div>
       <button data-admin hidden>Gérer les jeux</button>
@@ -58,20 +58,15 @@
   <section id="panneau" class="carte panneau"></section>
   <div class="cote">
     <section class="carte affiche" aria-label="Rejoindre"><h2>Prends ton téléphone</h2><div data-qr></div><p>Scanne, ou va sur <b data-adresse></b> et tape</p><p class="grand-code" data-code></p></section>
-    <section class="carte chat" aria-label="Discussion">
-      <h2>Discussion</h2>
-      <ol id="mots"></ol>
-      <form id="dire"><input id="texte" maxlength="240" placeholder="Écris à toute la salle" aria-label="Message" autocomplete="off"><button>Envoyer</button></form>
-    </section>
     <section class="carte scores" aria-label="Classement"><h2 id="titre-scores">Classement du salon</h2><ol id="scores"></ol></section>
   </div>
 </div>
 
 <div id="jeu" class="jeu" hidden>
   <header class="barre-jeu">
-    <button id="retour" class="fort">Retour à la salle</button>
-    <b id="nom-jeu"></b><span class="venir">Pour jouer aussi : <b data-adresse></b>, code <b data-code></b></span><span id="joueurs-jeu" class="joueurs-jeu"></span><span id="sans-ecran" class="alerte" hidden>Le grand écran est éteint</span><span id="manche" role="status"></span>
-    <button id="plein">Plein écran</button><button id="arreter">Arrêter pour tous</button>
+    <button id="rejouer" class="fort">Rejouer</button><button id="retour">Changer de jeu</button><button id="sortir">Quitter</button>
+    <b id="nom-jeu"></b><span data-hote class="hote"></span><span class="venir">Pour jouer aussi : <b data-adresse></b>, code <b data-code></b></span><span id="joueurs-jeu" class="joueurs-jeu"></span><span id="sans-ecran" class="alerte" hidden>Le grand écran est éteint</span><span id="manche" role="status"></span>
+    <button id="plein">Plein écran</button>
   </header>
   <div id="cadre" class="cadre"><p class="charge">Chargement du jeu…</p></div>
 </div>

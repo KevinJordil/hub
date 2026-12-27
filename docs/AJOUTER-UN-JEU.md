@@ -42,7 +42,7 @@ Le conteneur est enfermé : pas d'Internet, et rien à écrire ailleurs que dans
 ```
 
 - `enCours` : peut-on entrer quand la partie a commencé ?
-- `options` : les réglages que l'hôte choisit à la table. Ton jeu les reçoit dans `hub.options`.
+- `options` : les réglages que le créateur du salon choisit avant la partie. Ton jeu les reçoit dans `hub.options`.
 - `ecran` : `"chacun"` (d'origine) si chacun joue sur son écran, `"commun"` si le jeu est sur la télé et que les téléphones servent de manettes. Voir [plus bas](#un-jeu-à-un-seul-écran).
 - `telephone: true` si ton jeu se joue bien au doigt. Sinon, le hub prévient ceux qui sont sur téléphone.
 - Au besoin : `port` (si ce n'est pas 8080), `memoire` (`"512m"` d'origine), `env` (des variables pour le conteneur), `donnees: true` (un dossier `/data` qui survit aux mises à jour).
@@ -55,10 +55,10 @@ Dans la page du jeu, le hub ajoute `window.hub`. **Pas de pseudo à demander, pa
 | --- | --- |
 | `hub.partie` | L'identifiant de la partie. Tous ceux qui ont le même jouent ensemble. |
 | `hub.moi` | `{ id, nom, couleur, hote }` |
-| `hub.joueurs` | Tous ceux qui sont à la table au moment d'entrer |
+| `hub.joueurs` | Tous ceux qui jouent, au moment d'entrer : tout le salon |
 | `hub.options` | Les réglages choisis, par exemple `{ "carte": "foret" }` |
 | `hub.fini(resultats)` | La partie est finie : `[{ id, score }]`, ou `[{ id, rang }]`. À la place de `id`, tu peux donner `nom`. |
-| `hub.quitter()` | Retour à la salle |
+| `hub.quitter()` | Retour au salon du jeu, pour tout le monde. Seul le créateur du salon le peut. |
 | `hub.fermer()` | Plus personne ne peut entrer dans cette partie. `hub.fermer(false)` : on peut de nouveau. |
 
 ### Un jeu neuf
@@ -114,7 +114,7 @@ if (hub.role === "ecran") montrerLeJeu(); else montrerLaManette();
 
 Le serveur du jeu réunit tout le monde avec `hub.partie`, comme d'habitude. C'est l'écran qui appelle `hub.fini(…)`. Avec un pont et des salons à code, c'est aussi l'écran qui crée le salon : `hub.entrer(creer, rejoindre)` s'en occupe.
 
-L'écran peut être rechargé en pleine partie : il doit pouvoir tout redessiner à partir de ce que dit le serveur. La table ne se lance que si un grand écran est ouvert, et les téléphones sont prévenus s'il s'éteint.
+L'écran peut être rechargé en pleine partie : il doit pouvoir tout redessiner à partir de ce que dit le serveur. La partie ne se lance que si un grand écran est ouvert, et les téléphones sont prévenus s'il s'éteint.
 
 ## 4. Ce qui change dans le cadre du hub
 
@@ -137,7 +137,7 @@ Ouvre `http://localhost:8080` et crée un salon. Pour le deuxième joueur, ouvre
 
 - [ ] À deux, on arrive ensemble dans la même partie
 - [ ] Je ferme l'onglet en pleine partie, je reviens : je retrouve ma place
-- [ ] « Retour à la salle », puis « Revenir dans la partie »
+- [ ] « Rejouer » : tout le monde redit « Prêt », et une nouvelle partie démarre
 - [ ] Quelqu'un entre en cours de partie (ou `enCours` est à `false`)
 - [ ] Jeu à un seul écran : je recharge le grand écran en pleine partie, le jeu revient
 - [ ] À la fin, le classement s'affiche en haut
