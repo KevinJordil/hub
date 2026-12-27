@@ -35,9 +35,9 @@ export class Base {
       CREATE TABLE IF NOT EXISTS admin(seul INTEGER PRIMARY KEY CHECK(seul=1), mdp BLOB NOT NULL, sel BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS admin_sessions(jeton TEXT PRIMARY KEY, fin INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS salons(code TEXT PRIMARY KEY, vu INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS parties(id TEXT PRIMARY KEY, salon TEXT NOT NULL REFERENCES salons(code) ON DELETE CASCADE, jeu TEXT NOT NULL, fin INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS resultats(partie TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE, joueur TEXT NOT NULL REFERENCES joueurs(id) ON DELETE CASCADE, rang INTEGER NOT NULL, score REAL, points INTEGER NOT NULL, PRIMARY KEY(partie, joueur));
-      CREATE INDEX IF NOT EXISTS parties_salon ON parties(salon);`);
+      CREATE TABLE IF NOT EXISTS manches(id TEXT PRIMARY KEY, salon TEXT NOT NULL REFERENCES salons(code) ON DELETE CASCADE, jeu TEXT NOT NULL, fin INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS points(partie TEXT NOT NULL REFERENCES manches(id) ON DELETE CASCADE, joueur TEXT NOT NULL REFERENCES joueurs(id) ON DELETE CASCADE, rang INTEGER NOT NULL, score REAL, points INTEGER NOT NULL, PRIMARY KEY(partie, joueur));
+      CREATE INDEX IF NOT EXISTS manches_salon ON manches(salon);`);
     this.nettoyer();
   }
   /** Ce qui n'a plus servi depuis longtemps s'efface. */
@@ -79,8 +79,8 @@ export class Base {
   noter(partie: string, salon: string, jeu: string, liste: Resultat[]) {
     this.db.exec("BEGIN");
     try {
-      this.db.prepare("INSERT INTO parties VALUES(?,?,?,?)").run(partie, salon, jeu, Date.now());
-      const q = this.db.prepare("INSERT INTO resultats SELECT ?,id,?,?,? FROM joueurs WHERE id=?");
+      this.db.prepare("INSERT INTO manches VALUES(?,?,?,?)").run(partie, salon, jeu, Date.now());
+      const q = this.db.prepare("INSERT INTO points SELECT ?,id,?,?,? FROM joueurs WHERE id=?");
       for (const r of liste) q.run(partie, r.rang, r.score, liste.filter((x) => x.rang > r.rang).length, r.id);
       this.db.exec("COMMIT");
     } catch (e) { this.db.exec("ROLLBACK"); throw e; }
@@ -88,7 +88,7 @@ export class Base {
   /** Le classement d'un salon. Gagner seul ne compte pas comme une victoire. */
   classement(salon: string, jeu: string | null = null) {
     return (this.db.prepare(`SELECT j.nom, j.look, SUM(r.points) AS points, COUNT(*) AS parties, SUM(r.rang=1 AND r.points>0) AS victoires
-      FROM resultats r JOIN joueurs j ON j.id=r.joueur JOIN parties p ON p.id=r.partie WHERE p.salon=?1 AND (?2 IS NULL OR p.jeu=?2)
+      FROM points r JOIN joueurs j ON j.id=r.joueur JOIN manches p ON p.id=r.partie WHERE p.salon=?1 AND (?2 IS NULL OR p.jeu=?2)
       GROUP BY j.id ORDER BY points DESC, victoires DESC, parties LIMIT 10`).all(salon, jeu) as Ligne[]).map(({ look, ...l }) => ({ ...l, couleur: JSON.parse(look).couleur }));
   }
   fermer() { this.db.close(); }

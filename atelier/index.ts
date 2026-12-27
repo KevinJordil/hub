@@ -24,7 +24,7 @@ writeFileSync(env.CLE_ATELIER ?? "/cle/atelier", cle, { mode: 0o644 });
 
 const jeux = new Map<string, EtatJeu>();
 const premier = !existsSync(FICHIER);
-if (!premier) for (const j of JSON.parse(readFileSync(FICHIER, "utf8")) as EtatJeu[]) jeux.set(j.slug, { ...j, etat: j.etat === "travail" || j.etat === "attente" ? (j.version ? "marche" : "erreur") : j.etat, etape: "", erreur: j.version ? j.erreur : (j.erreur ?? "Interrompu. Relance la mise à jour."), journal: [] });
+if (!premier) for (const j of JSON.parse(readFileSync(FICHIER, "utf8")) as EtatJeu[]) jeux.set(j.slug, { branche: "", sous: "", ...j, etat: j.etat === "travail" || j.etat === "attente" ? (j.version ? "marche" : "erreur") : j.etat, etape: "", erreur: j.version ? j.erreur : (j.erreur ?? "Interrompu. Relance la mise à jour."), journal: [] });
 const garder = async () => { await writeFile(FICHIER + ".neuf", JSON.stringify([...jeux.values()].map((j) => ({ ...j, journal: [] })))); await rename(FICHIER + ".neuf", FICHIER); };
 
 function lancer(commande: string, args: string[], { minutes = 1, journal = null as string[] | null, dossier = undefined as string | undefined } = {}): Promise<string> {

@@ -73,7 +73,7 @@ body[data-vue=jeu] { overflow: hidden; }
 .onglets button { background: transparent; color: #fff; white-space: nowrap; } .onglets [aria-pressed=true] { background: var(--papier); color: var(--encre); }
 .vide { align-self: center; padding: .8rem 1.2rem; border-radius: .6rem; background: var(--plinthe); color: #fff; font-weight: 700; }
 .bornes { position: relative; z-index: 1; height: calc(var(--mur-h) + 3%); display: flex; align-items: flex-end; justify-content: center; gap: clamp(1rem, 2.4vw, 2.6rem); padding: 0 clamp(1.2rem, 4vw, 4rem); }
-.borne { position: relative; flex: none; width: clamp(9rem, 12vw, 12.5rem); height: min(84%, 21rem); padding: 0; border-radius: .9rem .9rem .2rem .2rem; background: var(--c); color: #fff; display: grid; grid-template-rows: auto 1fr auto 22%; transition: translate .18s; }
+.borne { position: relative; flex: none; width: clamp(9rem, 12vw, 12.5rem); height: min(84%, 21rem, 100% - 4.2rem); padding: 0; border-radius: .9rem .9rem .2rem .2rem; background: var(--c); color: #fff; display: grid; grid-template-rows: auto 1fr auto 22%; transition: translate .18s; }
 .borne:hover:not(:disabled) { background: var(--c); translate: 0 -.4rem; } .borne[aria-pressed=true] { outline: 4px solid var(--moutarde); outline-offset: 3px; }
 .borne::before, .borne::after { content: ""; position: absolute; top: 2.6rem; bottom: 0; width: .6rem; background: #0003; } .borne::before { left: 0; } .borne::after { right: 0; }
 .enseigne { padding: .5rem .5rem .45rem; font-weight: 800; font-stretch: 75%; font-size: 1.22rem; line-height: 1.05; text-align: center; background: #fff; color: var(--encre); border-radius: .7rem .7rem 0 0; margin: .3rem .3rem 0; }

@@ -13,7 +13,7 @@ Internet ── ton proxy HTTPS ── hub ──┬── jeu-apex-rush      un
 | `serveur/` | Le hub. `base.ts` les joueurs, les salons et les scores (SQLite), `salons.ts` les salons ouverts, `salle.ts` les gens, les tables et les grands écrans d'un salon, `relais.ts` le passage vers les jeux, `jeux.ts` la liste des jeux, `hub.ts` assemble. |
 | `atelier/` | Va chercher un jeu, le construit, remplace son conteneur. |
 | `public/` | Le site, sans étape de compilation. `ver.js` dessine les vers, `cadre.js` est ajouté dans la page de chaque jeu. |
-| `catalogue/` | Les fiches des quatre premiers jeux. Le dossier `hub/` du dépôt d'un jeu passe avant. |
+| `catalogue/` | Les adresses des quatre premiers jeux, et la fiche de ceux dont le dépôt n'a pas encore de dossier `hub/` (sinon c'est lui qui compte). |
 | `modele/` | Un petit jeu à copier. |
 
 ## Les choix, et pourquoi
