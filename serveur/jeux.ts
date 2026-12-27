@@ -8,6 +8,10 @@ export type Jeu = {
   min: number; max: number; options: Option[]; pont: boolean; vignette: string | null;
   /** On peut entrer quand la partie a commencé. */
   enCours: boolean;
+  /** « chacun » : chacun joue sur son écran. « commun » : le jeu est sur le grand écran, les téléphones sont les manettes. */
+  ecran: "chacun" | "commun";
+  /** Se joue bien sur un téléphone. */
+  telephone: boolean;
 };
 
 export const SLUG = /^[a-z0-9][a-z0-9-]{0,30}$/;
@@ -28,7 +32,7 @@ export function lireFiche(slug: string, f: any, fichiers: string[] = []): Omit<J
     slug, url: `http://jeu-${slug}:${port}`, min, max: Math.max(min, entier(f?.joueurs?.max, 16)), options,
     nom: texte(f?.nom, 40, slug), description: texte(f?.description, 240), duree: texte(f?.duree, 20),
     couleur: /^#[0-9a-f]{6}$/i.test(f?.couleur) ? f.couleur : "#5b6cff",
-    enCours: f?.enCours !== false,
+    enCours: f?.enCours !== false, ecran: f?.ecran === "commun" ? "commun" : "chacun", telephone: f?.ecran === "commun" || f?.telephone === true,
     pont: fichiers.includes("pont.js"), vignette: fichiers.find((x) => VIGNETTE.test(x)) ?? null,
   };
 }

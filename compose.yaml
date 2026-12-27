@@ -23,6 +23,8 @@ services:
     build: { context: ., target: atelier }
     image: hub-atelier
     restart: unless-stopped
+    environment:
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     volumes: ["/var/run/docker.sock:/var/run/docker.sock", "atelier:/atelier", "jeux:/jeux", "cle:/cle"]
     networks: [atelier]
     security_opt: ["no-new-privileges:true"]

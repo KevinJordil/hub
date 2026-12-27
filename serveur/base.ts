@@ -1,84 +1,95 @@
-// Ce qu'on garde sur le disque : les comptes, les sessions et les résultats.
+// Ce qu'on garde sur le disque : les joueurs (un pseudo et un ver, sans mot de passe), les salons, les résultats, et l'accès admin.
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
-export type Joueur = { id: string; nom: string; couleur: string; chapeau: string; admin: boolean };
+/** De quoi habiller son ver. Le premier de chaque liste est celui d'origine. */
+export const LOOK = {
+  couleur: ["#ef8a9a", "#e4572e", "#f2902f", "#f4c430", "#8bc34a", "#2f9e5b", "#2a9d8f", "#3d8bfd", "#7d5ba6", "#d94f9b", "#a0673f", "#e8edf0"],
+  motif: ["uni", "rayures", "pois", "ventre", "etoiles"],
+  chapeau: ["rien", "casquette", "couronne", "bonnet", "casque", "fleur", "cornes", "melon", "fete", "chef", "pirate", "haut", "sorcier", "aureole"],
+  lunettes: ["rien", "rondes", "soleil", "coeurs", "etoiles", "relief", "monocle", "plongee", "bandeau"],
+  accessoire: ["rien", "moustache", "barbe", "noeud", "echarpe", "langue", "clown", "medaille"],
+};
+export type Look = Record<keyof typeof LOOK, string>;
+export type Joueur = { id: string; nom: string; look: Look };
 export type Resultat = { id: string; rang: number; score: number | null };
-export const COULEURS = ["#e4572e", "#f2902f", "#f4c430", "#5bb450", "#2a9d8f", "#3d8bfd", "#7d5ba6", "#e56399"];
-export const CHAPEAUX = ["rien", "casquette", "couronne", "bonnet", "casque", "fleur", "cornes", "melon"];
+export const lireLook = (v: any): Look => Object.fromEntries(Object.entries(LOOK).map(([k, choix]) => [k, choix.includes(v?.[k]) ? v[k] : choix[0]])) as Look;
+
 const chiffrer = promisify(scrypt) as (mdp: string, sel: Buffer, n: number, o: object) => Promise<Buffer>;
 const COUT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const empreinte = (jeton: string) => createHash("sha256").update(jeton).digest("hex");
-const AN = 365 * 24 * 3600 * 1000;
+const JOUR = 24 * 3600_000, GARDE_JOUEUR = 365 * JOUR, GARDE_SALON = 90 * JOUR, GARDE_ADMIN = 30 * JOUR;
+/** Facile à lire et à dicter : ni O ni 0, ni I ni L ni 1. */
+const LETTRES = "ABCDEFGHJKMNPQRSTUVWXYZ";
 type Ligne = Record<string, any>;
-const joueur = (l: Ligne | undefined): Joueur | null => (l ? { id: l.id, nom: l.nom, couleur: l.couleur, chapeau: l.chapeau, admin: !!l.admin } : null);
+const joueur = (l: Ligne | undefined): Joueur | null => (l ? { id: l.id, nom: l.nom, look: lireLook(JSON.parse(l.look)) } : null);
 
 export class Base {
   private db: DatabaseSync;
   constructor(fichier: string) {
     this.db = new DatabaseSync(fichier);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;
-      CREATE TABLE IF NOT EXISTS comptes(id TEXT PRIMARY KEY, nom TEXT NOT NULL, cle TEXT UNIQUE NOT NULL, mdp BLOB NOT NULL, sel BLOB NOT NULL, couleur TEXT NOT NULL, chapeau TEXT NOT NULL, admin INTEGER NOT NULL DEFAULT 0, cree INTEGER NOT NULL, vu INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS sessions(jeton TEXT PRIMARY KEY, compte TEXT NOT NULL REFERENCES comptes(id) ON DELETE CASCADE, fin INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS parties(id TEXT PRIMARY KEY, jeu TEXT NOT NULL, fin INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS resultats(partie TEXT NOT NULL REFERENCES parties(id), compte TEXT NOT NULL REFERENCES comptes(id) ON DELETE CASCADE, rang INTEGER NOT NULL, score REAL, points INTEGER NOT NULL, PRIMARY KEY(partie, compte));`);
-    this.db.prepare("DELETE FROM sessions WHERE fin<?").run(Date.now());
+      CREATE TABLE IF NOT EXISTS joueurs(id TEXT PRIMARY KEY, nom TEXT NOT NULL, look TEXT NOT NULL, vu INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS appareils(jeton TEXT PRIMARY KEY, joueur TEXT NOT NULL REFERENCES joueurs(id) ON DELETE CASCADE);
+      CREATE TABLE IF NOT EXISTS admin(seul INTEGER PRIMARY KEY CHECK(seul=1), mdp BLOB NOT NULL, sel BLOB NOT NULL);
+      CREATE TABLE IF NOT EXISTS admin_sessions(jeton TEXT PRIMARY KEY, fin INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS salons(code TEXT PRIMARY KEY, vu INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS parties(id TEXT PRIMARY KEY, salon TEXT NOT NULL REFERENCES salons(code) ON DELETE CASCADE, jeu TEXT NOT NULL, fin INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS resultats(partie TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE, joueur TEXT NOT NULL REFERENCES joueurs(id) ON DELETE CASCADE, rang INTEGER NOT NULL, score REAL, points INTEGER NOT NULL, PRIMARY KEY(partie, joueur));
+      CREATE INDEX IF NOT EXISTS parties_salon ON parties(salon);`);
+    this.nettoyer();
+  }
+  /** Ce qui n'a plus servi depuis longtemps s'efface. */
+  nettoyer(t = Date.now()) {
+    this.db.prepare("DELETE FROM joueurs WHERE vu<?").run(t - GARDE_JOUEUR); this.db.prepare("DELETE FROM salons WHERE vu<?").run(t - GARDE_SALON); this.db.prepare("DELETE FROM admin_sessions WHERE fin<?").run(t);
   }
 
-  async creer(nom: string, mdp: string, couleur: string, chapeau: string): Promise<Joueur | null> {
-    const sel = randomBytes(16), hache = await chiffrer(mdp, sel, 32, COUT), id = randomBytes(6).toString("hex"), t = Date.now();
-    try { this.db.prepare("INSERT INTO comptes VALUES(?,?,?,?,?,?,?,0,?,?)").run(id, nom, nom.toLowerCase(), hache, sel, couleur, chapeau, t, t); }
-    catch (e) { if (/UNIQUE/.test(String(e))) return null; throw e; }
-    return { id, nom, couleur, chapeau, admin: false };
+  // --- Les joueurs. L'appareil garde un jeton : c'est lui qui rend sa place à quelqu'un, jamais le pseudo.
+  creer(nom: string, look: Look): Joueur {
+    const id = randomBytes(6).toString("hex"); this.db.prepare("INSERT INTO joueurs VALUES(?,?,?,?)").run(id, nom, JSON.stringify(look), Date.now()); return { id, nom, look };
   }
-  async verifier(nom: string, mdp: string): Promise<Joueur | null> {
-    const l = this.db.prepare("SELECT * FROM comptes WHERE cle=?").get(nom.toLowerCase()) as Ligne | undefined;
-    // Même travail quand le compte n'existe pas : le temps de réponse ne dit rien.
-    const essai = await chiffrer(mdp, l ? Buffer.from(l.sel) : Buffer.alloc(16), 32, COUT);
-    return l && timingSafeEqual(essai, Buffer.from(l.mdp)) ? joueur(l) : null;
-  }
-  async changerMdp(id: string, mdp: string) {
-    const sel = randomBytes(16);
-    this.db.prepare("UPDATE comptes SET mdp=?, sel=? WHERE id=?").run(await chiffrer(mdp, sel, 32, COUT), sel, id);
-    this.db.prepare("DELETE FROM sessions WHERE compte=?").run(id);
-  }
-  ouvrirSession(id: string) {
-    const jeton = randomBytes(24).toString("base64url");
-    this.db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(empreinte(jeton), id, Date.now() + AN);
-    this.db.prepare("UPDATE comptes SET vu=? WHERE id=?").run(Date.now(), id);
-    return jeton;
-  }
-  fermerSession(jeton: string) { this.db.prepare("DELETE FROM sessions WHERE jeton=?").run(empreinte(jeton)); }
-  parSession(jeton: string | null): Joueur | null {
-    return jeton ? joueur(this.db.prepare("SELECT c.* FROM sessions s JOIN comptes c ON c.id=s.compte WHERE s.jeton=? AND s.fin>?").get(empreinte(jeton), Date.now()) as Ligne) : null;
-  }
-  habiller(id: string, couleur: string, chapeau: string) { this.db.prepare("UPDATE comptes SET couleur=?, chapeau=? WHERE id=?").run(couleur, chapeau, id); }
+  changer(id: string, nom: string, look: Look) { this.db.prepare("UPDATE joueurs SET nom=?, look=?, vu=? WHERE id=?").run(nom, JSON.stringify(look), Date.now(), id); }
+  relier(id: string) { const jeton = randomBytes(24).toString("base64url"); this.db.prepare("INSERT INTO appareils VALUES(?,?)").run(empreinte(jeton), id); return jeton; }
+  delier(jeton: string) { this.db.prepare("DELETE FROM appareils WHERE jeton=?").run(empreinte(jeton)); }
+  parAppareil(jeton: string | null): Joueur | null { return jeton ? joueur(this.db.prepare("SELECT j.* FROM appareils a JOIN joueurs j ON j.id=a.joueur WHERE a.jeton=?").get(empreinte(jeton)) as Ligne) : null; }
 
-  comptes() { return (this.db.prepare("SELECT * FROM comptes ORDER BY nom COLLATE NOCASE").all() as Ligne[]).map((l) => ({ ...joueur(l)!, vu: l.vu as number })); }
-  get unAdmin() { return !!this.db.prepare("SELECT 1 FROM comptes WHERE admin=1").get(); }
-  /** Faux si ça enlèverait le dernier admin. */
-  nommerAdmin(id: string, oui: boolean) {
-    if (!oui && !this.db.prepare("SELECT 1 FROM comptes WHERE admin=1 AND id<>?").get(id)) return false;
-    this.db.prepare("UPDATE comptes SET admin=? WHERE id=?").run(oui ? 1 : 0, id); return true;
+  // --- L'admin : un seul mot de passe, pour s'occuper des jeux.
+  get adminPret() { return !!this.db.prepare("SELECT 1 FROM admin").get(); }
+  async changerMdp(mdp: string) {
+    const sel = randomBytes(16), hache = await chiffrer(mdp, sel, 32, COUT);
+    this.db.prepare("INSERT INTO admin VALUES(1,?,?) ON CONFLICT(seul) DO UPDATE SET mdp=excluded.mdp, sel=excluded.sel").run(hache, sel); this.db.exec("DELETE FROM admin_sessions");
   }
-  supprimer(id: string) { return this.db.prepare("DELETE FROM comptes WHERE id=? AND admin=0").run(id).changes > 0; }
+  async verifierMdp(mdp: string) { const l = this.db.prepare("SELECT * FROM admin").get() as Ligne | undefined; return !!l && timingSafeEqual(await chiffrer(mdp, Buffer.from(l.sel), 32, COUT), Buffer.from(l.mdp)); }
+  ouvrirAdmin() { const jeton = randomBytes(24).toString("base64url"); this.db.prepare("INSERT INTO admin_sessions VALUES(?,?)").run(empreinte(jeton), Date.now() + GARDE_ADMIN); return jeton; }
+  fermerAdmin(jeton: string) { this.db.prepare("DELETE FROM admin_sessions WHERE jeton=?").run(empreinte(jeton)); }
+  estAdmin(jeton: string | null) { return !!jeton && !!this.db.prepare("SELECT 1 FROM admin_sessions WHERE jeton=? AND fin>?").get(empreinte(jeton), Date.now()); }
+
+  // --- Les salons
+  creerSalon(): string {
+    for (;;) {
+      const code = Array.from(randomBytes(4), (b) => LETTRES[b % LETTRES.length]).join("");
+      if (this.db.prepare("INSERT OR IGNORE INTO salons VALUES(?,?)").run(code, Date.now()).changes) return code;
+    }
+  }
+  /** Vrai si le salon existe ; il est alors gardé trois mois de plus. */
+  salon(code: string) { return this.db.prepare("UPDATE salons SET vu=? WHERE code=?").run(Date.now(), code).changes > 0; }
 
   /** Un point par joueur battu : gagner à six vaut plus que gagner à deux. */
-  noter(partie: string, jeu: string, liste: Resultat[]) {
+  noter(partie: string, salon: string, jeu: string, liste: Resultat[]) {
     this.db.exec("BEGIN");
     try {
-      this.db.prepare("INSERT INTO parties VALUES(?,?,?)").run(partie, jeu, Date.now());
-      const q = this.db.prepare("INSERT INTO resultats SELECT ?,id,?,?,? FROM comptes WHERE id=?");
+      this.db.prepare("INSERT INTO parties VALUES(?,?,?,?)").run(partie, salon, jeu, Date.now());
+      const q = this.db.prepare("INSERT INTO resultats SELECT ?,id,?,?,? FROM joueurs WHERE id=?");
       for (const r of liste) q.run(partie, r.rang, r.score, liste.filter((x) => x.rang > r.rang).length, r.id);
       this.db.exec("COMMIT");
     } catch (e) { this.db.exec("ROLLBACK"); throw e; }
   }
-  /** Gagner seul ne compte pas comme une victoire. */
-  classement(jeu: string | null = null) {
-    return this.db.prepare(`SELECT c.nom, c.couleur, SUM(r.points) AS points, COUNT(*) AS parties, SUM(r.rang=1 AND r.points>0) AS victoires
-      FROM resultats r JOIN comptes c ON c.id=r.compte JOIN parties p ON p.id=r.partie WHERE ?1 IS NULL OR p.jeu=?1
-      GROUP BY c.id ORDER BY points DESC, victoires DESC, parties LIMIT 10`).all(jeu);
+  /** Le classement d'un salon. Gagner seul ne compte pas comme une victoire. */
+  classement(salon: string, jeu: string | null = null) {
+    return (this.db.prepare(`SELECT j.nom, j.look, SUM(r.points) AS points, COUNT(*) AS parties, SUM(r.rang=1 AND r.points>0) AS victoires
+      FROM resultats r JOIN joueurs j ON j.id=r.joueur JOIN parties p ON p.id=r.partie WHERE p.salon=?1 AND (?2 IS NULL OR p.jeu=?2)
+      GROUP BY j.id ORDER BY points DESC, victoires DESC, parties LIMIT 10`).all(salon, jeu) as Ligne[]).map(({ look, ...l }) => ({ ...l, couleur: JSON.parse(look).couleur }));
   }
   fermer() { this.db.close(); }
 }

@@ -1,6 +1,6 @@
 # Ajouter un jeu au hub
 
-Il faut deux choses dans ton dépôt : **un `Dockerfile`** et **un dossier `hub/`**. Ensuite, un admin colle l'adresse du dépôt, et c'est en ligne.
+Il faut deux choses dans ton dépôt : **un `Dockerfile`** et **un dossier `hub/`**. Ensuite, l'admin colle l'adresse du dépôt, et c'est en ligne.
 
 ```
 mon-jeu/
@@ -43,6 +43,8 @@ Le conteneur est enfermé : pas d'Internet, et rien à écrire ailleurs que dans
 
 - `enCours` : peut-on entrer quand la partie a commencé ?
 - `options` : les réglages que l'hôte choisit à la table. Ton jeu les reçoit dans `hub.options`.
+- `ecran` : `"chacun"` (d'origine) si chacun joue sur son écran, `"commun"` si le jeu est sur la télé et que les téléphones servent de manettes. Voir [plus bas](#un-jeu-à-un-seul-écran).
+- `telephone: true` si ton jeu se joue bien au doigt. Sinon, le hub prévient ceux qui sont sur téléphone.
 - Au besoin : `port` (si ce n'est pas 8080), `memoire` (`"512m"` d'origine), `env` (des variables pour le conteneur), `donnees: true` (un dossier `/data` qui survit aux mises à jour).
 
 ## 3. Parler à la salle
@@ -96,6 +98,24 @@ if (window.hub) {
 
 `ecouter` accepte aussi `ouvert(parler)` (la connexion est faite) et `envoye(m)` (ce que le jeu envoie). `parler(objet)` envoie un message au serveur du jeu. Des exemples qui tournent : [`catalogue/`](../catalogue).
 
+### Un jeu à un seul écran
+
+Avec `"ecran": "commun"`, le hub ouvre la même page partout, et `hub.role` dit quoi montrer :
+
+| `hub.role` | Où | `hub.moi` |
+| --- | --- | --- |
+| `"ecran"` | La télé ou le beamer. Il montre le jeu, et ne joue pas. | `{ id: "ecran", … }` |
+| `"manette"` | Le téléphone de chaque joueur | Le joueur |
+| `"joueur"` | Un jeu normal, où chacun a son écran | Le joueur |
+
+```js
+if (hub.role === "ecran") montrerLeJeu(); else montrerLaManette();
+```
+
+Le serveur du jeu réunit tout le monde avec `hub.partie`, comme d'habitude. C'est l'écran qui appelle `hub.fini(…)`. Avec un pont et des salons à code, c'est aussi l'écran qui crée le salon : `hub.entrer(creer, rejoindre)` s'en occupe.
+
+L'écran peut être rechargé en pleine partie : il doit pouvoir tout redessiner à partir de ce que dit le serveur. La table ne se lance que si un grand écran est ouvert, et les téléphones sont prévenus s'il s'éteint.
+
 ## 4. Ce qui change dans le cadre du hub
 
 Ton jeu tourne dans un cadre isolé. `localStorage`, `sessionStorage` et les Workers marchent comme d'habitude. Trois choses à savoir :
@@ -113,15 +133,16 @@ npm install
 npm run essayer -- ../mon-jeu http://localhost:3000
 ```
 
-Ouvre `http://localhost:8080`, et une fenêtre privée pour le deuxième joueur. À vérifier :
+Ouvre `http://localhost:8080` et crée un salon. Pour le deuxième joueur, ouvre le lien du salon dans une fenêtre privée. Pour un jeu à un seul écran : « Inviter », puis « Afficher sur grand écran ». À vérifier :
 
 - [ ] À deux, on arrive ensemble dans la même partie
 - [ ] Je ferme l'onglet en pleine partie, je reviens : je retrouve ma place
 - [ ] « Retour à la salle », puis « Revenir dans la partie »
 - [ ] Quelqu'un entre en cours de partie (ou `enCours` est à `false`)
+- [ ] Jeu à un seul écran : je recharge le grand écran en pleine partie, le jeu revient
 - [ ] À la fin, le classement s'affiche en haut
 - [ ] `docker build .` passe
 
 ## 6. Mettre en ligne
 
-Envoie sur GitHub, puis donne l'adresse du dépôt à un admin. Pour les mises à jour : tu envoies ta nouvelle version, l'admin voit « Une nouvelle version est disponible » et clique sur « Mettre à jour ».
+Envoie sur GitHub, puis donne l'adresse du dépôt à l'admin. Pour les mises à jour : tu envoies ta nouvelle version, l'admin voit « Une nouvelle version est disponible » et clique sur « Mettre à jour ».

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 
 export type EtatJeu = {
-  slug: string; git: string; etat: "attente" | "travail" | "marche" | "erreur"; etape: string; erreur: string | null;
+  slug: string; git: string; branche: string; sous: string; etat: "attente" | "travail" | "marche" | "erreur"; etape: string; erreur: string | null;
   version: { commit: string; sujet: string; date: string } | null; dispo: string | null; bascules: number; journal: string[];
 };
 

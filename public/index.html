@@ -13,31 +13,35 @@
 
 <main id="porte" class="porte">
   <div class="bandes" aria-hidden="true"></div>
-  <form id="entree" class="carte entree">
+  <div class="carte entree">
     <h1>Le Hub</h1>
-    <div class="onglets" role="group" aria-label="Compte">
-      <button type="button" data-mode="entrer" aria-pressed="true">Se connecter</button>
-      <button type="button" data-mode="inscrire" aria-pressed="false">Créer un compte</button>
-    </div>
-    <label>Pseudo<input name="nom" maxlength="12" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
-    <label>Mot de passe<input name="mdp" type="password" minlength="6" maxlength="200" autocomplete="current-password" required></label>
-    <div id="look-entree" class="look" hidden></div>
-    <p class="faute" id="faute" role="alert"></p>
-    <button class="fort" id="valider">Se connecter</button>
-    <p class="note" id="note-entree">Mot de passe oublié ? Demande à l'admin de t'en donner un nouveau.</p>
-  </form>
+    <p id="invite" hidden></p>
+    <form id="entree">
+      <label for="nom">Ton pseudo</label>
+      <input id="nom" name="nom" maxlength="12" autocomplete="nickname" autocapitalize="words" spellcheck="false" required>
+      <div id="look-entree" class="look"></div>
+      <p class="faute" id="faute" role="alert"></p>
+      <button class="fort" id="valider" value="creer">Créer un salon</button>
+    </form>
+    <form id="rejoindre" class="colle"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code à 4 lettres" aria-label="Code du salon" required><button>Rejoindre</button></form>
+  </div>
+  <nav class="portes"><button id="ouvrir-ecran">Ouvrir un salon sur grand écran</button><button data-admin>Admin</button></nav>
 </main>
 
 <div id="hall" class="hall">
   <header class="barre">
     <h1>Le Hub</h1>
+    <button id="inviter" class="fort">Inviter, salon <span data-code></span></button>
     <div class="outils">
       <div class="son"><button id="musique" aria-pressed="false">Musique</button><input id="volume" type="range" min="0" max="100" aria-label="Volume de la musique"></div>
-      <button id="ouvrir-admin" hidden>Gérer les jeux</button>
-      <button id="ouvrir-compte">Mon compte</button>
+      <button data-admin hidden>Gérer les jeux</button>
+      <button id="ouvrir-ver">Mon ver</button>
+      <button id="partir">Quitter le salon</button>
+      <button id="plein-salle">Plein écran</button>
     </div>
   </header>
   <div class="salle">
+    <div class="onglets" role="group" aria-label="Sorte de jeux"><button data-onglet="chacun" aria-pressed="true">Chacun son écran</button><button data-onglet="commun" aria-pressed="false">Un seul écran</button></div>
     <section id="scene" class="scene" aria-label="La salle">
       <div id="piece" class="piece">
         <div class="bandes" aria-hidden="true"></div>
@@ -53,19 +57,20 @@
   </div>
   <section id="panneau" class="carte panneau"></section>
   <div class="cote">
+    <section class="carte affiche" aria-label="Rejoindre"><h2>Prends ton téléphone</h2><div data-qr></div><p>Scanne, ou va sur <b data-adresse></b> et tape</p><p class="grand-code" data-code></p></section>
     <section class="carte chat" aria-label="Discussion">
       <h2>Discussion</h2>
       <ol id="mots"></ol>
       <form id="dire"><input id="texte" maxlength="240" placeholder="Écris à toute la salle" aria-label="Message" autocomplete="off"><button>Envoyer</button></form>
     </section>
-    <section class="carte scores" aria-label="Classement"><h2 id="titre-scores">Classement général</h2><ol id="scores"></ol></section>
+    <section class="carte scores" aria-label="Classement"><h2 id="titre-scores">Classement du salon</h2><ol id="scores"></ol></section>
   </div>
 </div>
 
 <div id="jeu" class="jeu" hidden>
   <header class="barre-jeu">
     <button id="retour" class="fort">Retour à la salle</button>
-    <b id="nom-jeu"></b><span id="joueurs-jeu" class="joueurs-jeu"></span><span id="manche" role="status"></span>
+    <b id="nom-jeu"></b><span class="venir">Pour jouer aussi : <b data-adresse></b>, code <b data-code></b></span><span id="joueurs-jeu" class="joueurs-jeu"></span><span id="sans-ecran" class="alerte" hidden>Le grand écran est éteint</span><span id="manche" role="status"></span>
     <button id="plein">Plein écran</button><button id="arreter">Arrêter pour tous</button>
   </header>
   <div id="cadre" class="cadre"><p class="charge">Chargement du jeu…</p></div>
@@ -73,7 +78,8 @@
 
 <div id="coupure" class="coupure" hidden><p></p><button class="fort">Reprendre ici</button></div>
 <div id="avis" class="avis" role="status" aria-live="polite"></div>
-<dialog id="compte" class="carte"></dialog>
+<dialog id="ver" class="carte"></dialog>
+<dialog id="invitation" class="carte"></dialog>
 <dialog id="admin" class="carte large"></dialog>
 <dialog id="question" class="carte"><p></p><div class="rangee"><button value="non">Annuler</button><button value="oui" class="fort"></button></div></dialog>
 <script type="module" src="/hub.js"></script>

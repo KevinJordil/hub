@@ -10,9 +10,9 @@ Internet ── ton proxy HTTPS ── hub ──┬── jeu-apex-rush      un
 
 | Partie | Rôle |
 | --- | --- |
-| `serveur/` | Le hub. `base.ts` les comptes et les scores (SQLite), `salle.ts` les gens et les tables, `relais.ts` le passage vers les jeux, `jeux.ts` la liste des jeux, `hub.ts` assemble. |
+| `serveur/` | Le hub. `base.ts` les joueurs, les salons et les scores (SQLite), `salons.ts` les salons ouverts, `salle.ts` les gens, les tables et les grands écrans d'un salon, `relais.ts` le passage vers les jeux, `jeux.ts` la liste des jeux, `hub.ts` assemble. |
 | `atelier/` | Va chercher un jeu, le construit, remplace son conteneur. |
-| `public/` | Le site, sans étape de compilation. `cadre.js` est ajouté dans la page de chaque jeu. |
+| `public/` | Le site, sans étape de compilation. `ver.js` dessine les vers, `cadre.js` est ajouté dans la page de chaque jeu. |
 | `catalogue/` | Les fiches des quatre premiers jeux. Le dossier `hub/` du dépôt d'un jeu passe avant. |
 | `modele/` | Un petit jeu à copier. |
 
@@ -28,6 +28,14 @@ Internet ── ton proxy HTTPS ── hub ──┬── jeu-apex-rush      un
 
 **Les jeux n'ont presque rien à changer.** Un jeu garde son serveur et ses salons ; `pont.js` appuie sur les boutons à la place du joueur. Un jeu marche donc toujours sans le hub.
 
-**Reprendre sa place.** La place d'un joueur appartient à son compte, pas à son onglet. Après une coupure, elle attend 12 secondes dans la salle, 45 secondes à une table, 15 minutes en partie. Le `sessionStorage` du jeu (là où les jeux rangent leur jeton de reprise) est gardé par le hub pour la durée de la partie : on peut donc finir sur un autre appareil. Un jeu peut avoir une limite plus courte.
+**Pas de compte pour jouer.** L'appareil reçoit un jeton au hasard, dans un cookie que les pages ne peuvent pas lire ; le hub n'en garde que l'empreinte. C'est ce jeton qui rend sa place à quelqu'un, jamais le pseudo : sinon il suffirait de taper le nom d'un autre pour jouer à sa place. Pour changer d'appareil, un lien à usage unique en relie un deuxième.
 
-**Un seul serveur, la salle en mémoire.** C'est fait pour une bande de copains. Si le hub redémarre, on garde les comptes et les scores, pas les parties en cours.
+**L'admin est à part.** Un seul mot de passe, une session séparée de celle du joueur, et rien d'autre dessus : on peut être admin sans jouer, et jouer sans l'être.
+
+**Un salon est un lien.** Quatre lettres, donc devinables : c'est voulu, un salon n'a rien de secret, et les essais sont freinés. Vide, il quitte la mémoire mais son code et son classement restent trois mois après la dernière visite.
+
+**Le grand écran n'est pas un joueur.** Il se connecte au salon sans identité et ne peut que regarder. Seule exception : pendant un jeu à un seul écran, c'est lui qui montre la partie, l'arrête et annonce le résultat.
+
+**Reprendre sa place.** La place d'un joueur appartient au joueur, pas à son onglet. Après une coupure, elle attend 12 secondes dans la salle, 45 secondes à une table, 15 minutes en partie. Le `sessionStorage` du jeu (là où les jeux rangent leur jeton de reprise) est gardé par le hub pour la durée de la partie : on peut donc finir sur un autre appareil. Un jeu peut avoir une limite plus courte.
+
+**Un seul serveur, la salle en mémoire.** C'est fait pour une bande de copains. Si le hub redémarre, on garde les joueurs, les salons et les scores, pas les parties en cours.

@@ -101,12 +101,14 @@
   });
   window.hub = Object.freeze({
     /** Identifiant de la partie, le même pour tous. */
-    partie: fiche.partie, moi: fiche.moi, joueurs: fiche.joueurs, options: fiche.options,
+    partie: fiche.partie,
+    /** « joueur » : il joue sur son écran. Pour un jeu sur grand écran : « ecran » pour celui qui montre, « manette » pour chaque téléphone. */
+    role: fiche.role ?? "joueur", moi: fiche.moi, joueurs: fiche.joueurs, options: fiche.options,
     /** Le code (ou le lien) de la partie, dès que l'hôte l'a partagé. */
     code,
     partager(c) { c = String(c); if (!c || c === fiche.code) return; fiche.code = c; garder(); donner(c); dire("code", { code: c }); },
     /** L'hôte crée, les autres rejoignent. Après un rechargement, l'hôte rejoint aussi sa propre partie. */
-    entrer(creer, rejoindre) { if (fiche.moi.hote && !fiche.code) creer(); else code.then(rejoindre); },
+    entrer(creer, rejoindre) { const ouvre = fiche.role === "ecran" || (fiche.role !== "manette" && fiche.moi.hote); if (ouvre && !fiche.code) creer(); else code.then(rejoindre); },
     /** Pour un pont : écouter ce que le jeu et son serveur se disent. { ouvert(parler), recu(message, parler), envoye(message, parler) } */
     ecouter(o) { oreilles.push(o); },
     /** Fin d'une manche : [{ id ou nom, rang?, score? }]. Chaque navigateur peut l'annoncer, elle ne compte qu'une fois. */

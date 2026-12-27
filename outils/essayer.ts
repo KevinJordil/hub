@@ -10,4 +10,4 @@ const slug = basename(resolve(dossier)).toLowerCase().replace(/[^a-z0-9]+/g, "-"
 const copier = () => cpSync(join(dossier, "hub"), join(bac, "jeux", slug), { recursive: true });
 copier(); setInterval(copier, 2000);
 await demarrer({ port: 8080, jeux: join(bac, "jeux"), base: join(bac, "hub.db"), adresses: { [slug]: adresse.replace(/\/$/, "") } });
-console.log(`Ouvre http://localhost:8080 et crée un compte. Pour un deuxième joueur : une fenêtre privée.\nLes changements dans ${join(dossier, "hub")} sont repris tout seuls.`);
+console.log(`Ouvre http://localhost:8080, choisis un pseudo et crée un salon. Pour un deuxième joueur : le lien du salon dans une fenêtre privée. Pour un jeu à un seul écran : « Inviter », puis « Afficher sur grand écran ».\nLes changements dans ${join(dossier, "hub")} sont repris tout seuls.`);

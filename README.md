@@ -2,10 +2,22 @@
 
 Un seul site pour tous nos mini-jeux : une salle d'arcade où tout le monde se retrouve, et une borne par jeu.
 
-- **La salle** : chacun a son compte et son personnage, on se balade, on discute, on danse, il y a de la musique.
+- **Pas de compte** : un pseudo, un petit ver de terre à habiller, et on y est.
+- **Les salons** : on en crée un en un clic, on invite avec un lien, un code à quatre lettres ou un carré à scanner. Le même lien resservira la prochaine fois, classement compris.
+- **La salle** : on se balade devant les bornes, on discute, on danse, il y a de la musique.
 - **Les tables** : quelqu'un ouvre une table devant une borne, les autres rejoignent, l'hôte lance. On peut entrer en cours de partie si le jeu le permet.
-- **Rien ne se perd** : page fermée, ordinateur planté, autre appareil… on se reconnecte et on reprend sa place.
-- **Les jeux** : un dépôt Git et un conteneur Docker chacun. On les ajoute avec leur adresse, on les met à jour avec un bouton.
+- **Rien ne se perd** : page fermée, ordinateur planté… on rouvre le site et on reprend sa place.
+- **Les jeux** : un dépôt Git et un conteneur Docker chacun. L'admin les ajoute avec leur adresse et les met à jour avec un bouton.
+
+## Jouer
+
+**Chacun chez soi.** « Créer un salon », puis « Inviter » : envoie le lien à tes amis.
+
+**Tous dans la même pièce, avec un beamer ou une télé.** Sur l'ordinateur branché au grand écran : « Ouvrir un salon sur grand écran ». Il affiche la salle et un carré à scanner ; chacun entre avec son téléphone, qui sert à choisir et lancer les jeux. On peut aussi afficher un salon déjà ouvert : « Inviter », puis « Afficher sur grand écran ».
+
+Il y a deux sortes de jeux : ceux où **chacun joue sur son écran**, et ceux à **un seul écran**, où le jeu est sur la télé et les téléphones servent de manettes. Chaque sorte a son onglet dans la salle. Les quatre premiers sont de la première sorte. Apex Rush, Colosses et High Tide se jouent au clavier et à la souris ; P'tites Cordes se joue aussi au doigt.
+
+**Changer d'appareil.** « Mon ver », puis « Faire un lien » : il ouvre ton ver et ta place sur l'autre appareil. Il sert une fois, pendant un quart d'heure.
 
 ## Installer
 
@@ -17,15 +29,26 @@ cd hub
 docker compose up -d --build
 ```
 
-Le hub répond sur `http://localhost:8080`. Les quatre premiers jeux (Apex Rush, Colosses, High Tide, P'tites Cordes) s'installent ensuite tout seuls : leur borne apparaît quand ils sont prêts, il faut compter quelques minutes.
+Le hub répond sur `http://localhost:8080`. Les quatre premiers jeux (Apex Rush, Colosses, High Tide, P'tites Cordes) s'installent ensuite tout seuls : leur borne apparaît quand ils sont prêts, il faut compter quelques minutes. Un dépôt privé demande d'abord un jeton, voir juste en dessous.
 
-### Devenir admin
+### Dépôts privés
 
-1. Crée ton compte sur le site.
-2. Cherche le code dans le journal : `docker compose logs hub`
-3. Dans « Mon compte », tape ce code. Il ne sert qu'une fois ; ensuite, un admin peut en nommer d'autres.
+Pour installer un jeu dont le dépôt GitHub est privé, le hub a besoin d'un jeton de quelqu'un qui y a accès :
 
-Le bouton « Gérer les jeux » apparaît alors en haut de la salle.
+1. Sur GitHub : Settings, Developer settings, Personal access tokens, **Tokens (classic)**, avec la case `repo`. (Un jeton « fine-grained » ne voit que tes propres dépôts, pas ceux des copains.)
+2. Copie `.env.example` en `.env`, et mets le jeton après `GITHUB_TOKEN=`.
+3. `docker compose up -d`, puis « Réessayer » à côté du jeu.
+
+Ce jeton donne accès à tous tes dépôts : garde `.env` pour toi (Git l'ignore déjà), et choisis une date d'expiration. Si vous rendez les dépôts publics, il n'y a besoin de rien.
+
+### L'admin
+
+Seul l'admin a un mot de passe. La première fois :
+
+1. Cherche le code dans le journal : `docker compose logs hub`
+2. Sur la page d'accueil du site, clique sur « Admin », tape ce code et choisis ton mot de passe. Le code ne sert qu'une fois.
+
+Mot de passe oublié ? Mets un code de ton choix après `CODE_ADMIN=` dans `.env`, relance `docker compose up -d`, ouvre `https://ton-site/#admin` et choisis un nouveau mot de passe. Vide ensuite `CODE_ADMIN` et relance.
 
 ### Le mettre sur ton domaine
 
@@ -43,12 +66,11 @@ Avec un autre proxy : laisse passer les WebSockets, garde l'en-tête `Host`, et 
 
 | Je veux | Je fais |
 | --- | --- |
-| Ajouter un jeu | « Gérer les jeux », coller l'adresse `https://github.com/…`, « Ajouter ce jeu » |
+| Ajouter un jeu | « Admin » puis « Gérer les jeux », coller l'adresse `https://github.com/…`, « Ajouter ce jeu » |
 | Mettre un jeu à jour | « Mettre à jour » à côté du jeu. Le hub regarde toutes les cinq minutes s'il y a du neuf |
 | Revenir d'une mise à jour ratée | Rien : si la nouvelle version ne démarre pas, l'ancienne continue de tourner, et l'erreur est affichée |
-| Donner un nouveau mot de passe à quelqu'un | « Gérer les jeux », section « Comptes » |
 
-Les dépôts doivent être publics. **Ajouter un jeu, c'est faire tourner le code de quelqu'un sur ta machine** : il est enfermé (pas d'Internet, pas d'accès au réseau ni aux fichiers, mémoire limitée), mais n'ajoute que des dépôts de gens que tu connais.
+**Ajouter un jeu, c'est faire tourner le code de quelqu'un sur ta machine** : il est enfermé (pas d'Internet, pas d'accès au réseau ni aux fichiers, mémoire limitée), mais n'ajoute que des dépôts de gens que tu connais.
 
 Pour préparer un jeu : [docs/AJOUTER-UN-JEU.md](docs/AJOUTER-UN-JEU.md).
 
@@ -58,7 +80,7 @@ Pour préparer un jeu : [docs/AJOUTER-UN-JEU.md](docs/AJOUTER-UN-JEU.md).
 git pull && docker compose up -d --build
 ```
 
-Les comptes, les scores et les jeux restent. Les parties en cours sont coupées.
+Les joueurs, les salons, les classements et les jeux restent. Les parties en cours sont coupées.
 
 Tout ce qui compte est dans un seul fichier. Pour en garder une copie :
 

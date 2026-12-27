@@ -1,5 +1,5 @@
-// Gérer les jeux et les comptes. Tout est vérifié par le serveur ; ici on ne fait qu'afficher et demander.
-import { api, avis, demander, e, peindre } from "/hub.js";
+// Gérer les jeux. Tout est vérifié par le serveur ; ici on ne fait qu'afficher et demander.
+import { api, avis, demander, devenirAdmin, e, peindre } from "/hub.js";
 
 const d = document.getElementById("admin"), quand = (t) => new Date(t).toLocaleString("fr-CH", { dateStyle: "medium", timeStyle: "short" });
 let etat = null, minuteur = 0;
@@ -12,19 +12,17 @@ function ligneJeu(j) {
     <div class="rangee"><button class="${j.dispo || j.etat === "erreur" ? "fort" : ""}" data-jeu="maj" data-slug="${j.slug}" data-cle="maj-${j.slug}" ${travaille ? "disabled" : ""}>${j.version ? (j.dispo ? "Mettre à jour" : "Réinstaller") : "Réessayer"}</button>
     ${j.version ? `<button data-jeu="redemarrer" data-slug="${j.slug}" ${travaille ? "disabled" : ""}>Redémarrer</button>` : ""}<button class="danger" data-jeu="retirer" data-slug="${j.slug}" ${j.etat === "travail" ? "disabled" : ""}>Retirer</button>${j.joueurs ? `<span class="note">${j.joueurs} en train de jouer</span>` : ""}</div></li>`;
 }
-const ligneCompte = (c) => `<li><div class="rangee"><span class="point" style="--c:${c.couleur}"></span><b>${e(c.nom)}</b><span class="note">${c.admin ? "admin, " : ""}vu ${e(quand(c.vu))}</span>
-  <span class="rangee pousse"><button data-compte="mdp" data-id="${c.id}" data-nom="${e(c.nom)}">Nouveau mot de passe</button><button data-compte="admin" data-v="${c.admin ? "" : "1"}" data-id="${c.id}" data-nom="${e(c.nom)}">${c.admin ? "Retirer admin" : "Nommer admin"}</button>${c.admin ? "" : `<button class="danger" data-compte="supprimer" data-id="${c.id}" data-nom="${e(c.nom)}">Supprimer</button>`}</span></div></li>`;
 
 async function rafraichir() {
-  if (!d.open) return;
-  try { etat = await api("admin"); } catch (x) { d.close(); return avis(x.message); }
+  if (!d.open || !d.querySelector(".jeux")) return;
+  try { etat = await api("admin"); } catch (x) { if (x.code === 403) { d.close(); devenirAdmin(false); } return avis(x.message); }
   peindre(d.querySelector(".jeux"), etat.jeux.length ? etat.jeux.map(ligneJeu).join("") : `<li class="note">${etat.atelier ? "Aucun jeu installé." : "L'atelier ne répond pas : regarde « docker compose logs atelier »."}</li>`);
-  peindre(d.querySelector(".comptes"), etat.comptes.map(ligneCompte).join(""));
+  d.querySelector(".salons").textContent = etat.salons.length ? `En ce moment : ${etat.salons.map((x) => `${x.code} (${x.gens})`).join(", ")}` : "Personne n'est dans un salon.";
 }
 d.addEventListener("close", () => clearInterval(minuteur));
 d.addEventListener("click", async (ev) => {
   const b = ev.target.closest("button"); if (!b) return;
-  const { jeu, slug, compte, id, nom, v } = b.dataset;
+  const { jeu, slug } = b.dataset;
   try {
     if (b.dataset.ferme !== undefined) return d.close();
     if (b.dataset.verifie !== undefined) { b.disabled = true; await api("admin/jeu", { action: "verifier" }).finally(() => (b.disabled = false)); avis("Vérification faite."); }
@@ -34,19 +32,26 @@ d.addEventListener("click", async (ev) => {
       if (jeu !== "retirer" && coupe && !(await demander(coupe.trim(), "Continuer quand même"))) return;
       await api("admin/jeu", { action: jeu, slug });
     }
-    if (compte === "mdp") { if (!(await demander(`${nom} sera déconnecté et son ancien mot de passe ne marchera plus.`, "Créer un mot de passe"))) return; const r = await api("admin/compte", { action: "mdp", id }); await demander(`Nouveau mot de passe de ${nom} : ${r.mdp}`, "C'est noté"); }
-    if (compte === "admin") { if (v && !(await demander(`${nom} pourra installer des jeux et gérer les comptes.`, "Nommer admin"))) return; await api("admin/compte", { action: "admin", id, v: !!v }); }
-    if (compte === "supprimer") { if (!(await demander(`Le compte de ${nom} et ses scores seront effacés.`, "Supprimer le compte"))) return; await api("admin/compte", { action: "supprimer", id }); }
     await rafraichir();
   } catch (x) { avis(x.message); }
 });
-export const admin = {
-  rafraichir,
-  ouvrir() {
-    d.innerHTML = `<div class="tete"><h2>Gérer les jeux</h2><button data-ferme>Fermer</button></div>
-      <form><section><label for="url">Ajouter un jeu</label><div class="colle"><input id="url" name="url" type="url" placeholder="https://github.com/pseudo/mon-jeu" autocomplete="off" required><button class="fort">Ajouter ce jeu</button></div><p class="note">L'adresse du dépôt Git. Il doit contenir un Dockerfile, et un dossier hub/ pour le nom, l'image et le lien avec la salle.</p></section></form>
-      <section><div class="tete"><h3>Jeux installés</h3><button data-verifie>Chercher des mises à jour</button></div><ol class="liste jeux"></ol></section><section><h3>Comptes</h3><ol class="liste comptes"></ol></section>`;
-    d.querySelector("form").onsubmit = async (ev) => { ev.preventDefault(); const f = ev.target; try { await api("admin/jeu", { action: "ajouter", url: f.url.value }); f.reset(); avis("C'est parti, l'installation prend quelques minutes."); rafraichir(); } catch (x) { avis(x.message); } };
-    d.showModal(); void rafraichir(); clearInterval(minuteur); minuteur = setInterval(rafraichir, 2000);
-  },
-};
+/** Un bouton de formulaire : envoie, dit ce qui ne va pas, continue. */
+const formulaire = (sel, f) => { d.querySelector(sel).onsubmit = async (ev) => { ev.preventDefault(); const b = ev.target.querySelector("button"); b.disabled = true; try { await f(ev.target); } catch (x) { avis(x.message); } b.disabled = false; }; };
+function porte(pret) {
+  d.innerHTML = `<div class="tete"><h2>Admin</h2><button data-ferme>Fermer</button></div>
+    ${pret ? `<form class="entrer"><section><label>Mot de passe<input name="mdp" type="password" autocomplete="current-password" required></label><button class="fort">Entrer</button><p class="note">Oublié ? Le README explique comment en choisir un autre.</p></section></form>`
+    : `<form class="choisir"><section><p>Choisis le mot de passe admin. Le code est dans le journal du serveur, <code>docker compose logs hub</code>, ou celui que tu as mis dans <code>.env</code>.</p><label>Code<input name="code" autocomplete="off" required></label><label>Mot de passe, au moins 8 caractères<input name="mdp" type="password" minlength="8" autocomplete="new-password" required></label><button class="fort">Devenir admin</button></section></form>`}`;
+  const entrer = () => { devenirAdmin(true); bureau(); };
+  if (pret) formulaire(".entrer", async (f) => { await api("admin/entrer", { mdp: f.mdp.value }); entrer(); }); else formulaire(".choisir", async (f) => { await api("admin/choisir", { code: f.code.value, mdp: f.mdp.value }); entrer(); });
+}
+function bureau() {
+  d.innerHTML = `<div class="tete"><h2>Gérer les jeux</h2><button data-ferme>Fermer</button></div>
+    <form class="ajouter"><section><label for="url">Ajouter un jeu</label><div class="colle"><input id="url" name="url" type="url" placeholder="https://github.com/pseudo/mon-jeu" autocomplete="off" required><button class="fort">Ajouter ce jeu</button></div><p class="note">L'adresse du dépôt Git. Il doit contenir un Dockerfile, et un dossier hub/ pour le nom, l'image et le lien avec la salle.</p></section></form>
+    <section><div class="tete"><h3>Jeux installés</h3><button data-verifie>Chercher des mises à jour</button></div><ol class="liste jeux"></ol></section><p class="note salons"></p>
+    <details><summary>Mot de passe et déconnexion</summary><form class="mdp"><section><label>Nouveau mot de passe<input name="mdp" type="password" minlength="8" autocomplete="new-password" required></label><button>Changer le mot de passe</button></section></form><button class="danger" data-sortir>Sortir du mode admin</button></details>`;
+  formulaire(".ajouter", async (f) => { await api("admin/jeu", { action: "ajouter", url: f.url.value }); f.reset(); avis("C'est parti, l'installation prend quelques minutes."); void rafraichir(); });
+  formulaire(".mdp", async (f) => { await api("admin/choisir", { mdp: f.mdp.value }); f.reset(); avis("Mot de passe changé."); });
+  d.querySelector("[data-sortir]").onclick = async () => { await api("admin/sortir", {}).catch(() => {}); devenirAdmin(false); d.close(); };
+  void rafraichir(); clearInterval(minuteur); minuteur = setInterval(rafraichir, 2000);
+}
+export const admin = { ouvrir({ dedans, pret }) { if (dedans) bureau(); else porte(pret); d.showModal(); if (dedans) void rafraichir(); } };

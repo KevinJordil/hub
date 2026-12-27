@@ -66,5 +66,6 @@
       ]
     }
   ],
-  "enCours": true
+  "enCours": true,
+  "telephone": true
 }

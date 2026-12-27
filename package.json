@@ -4,11 +4,16 @@
   "private": true,
   "type": "module",
   "description": "Un seul site pour tous nos mini-jeux : salon commun, un conteneur Docker par jeu.",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "node serveur/index.ts",
     "essayer": "node outils/essayer.ts",
     "test": "node --test test/*.test.ts"
   },
-  "dependencies": { "ws": "^8.18.0" }
+  "dependencies": {
+    "qrcode-generator": "^2.0.4",
+    "ws": "^8.18.0"
+  }
 }

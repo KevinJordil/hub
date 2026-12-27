@@ -14,6 +14,10 @@ const FICHIER = join(ICI, "etat.json"), PREFIXE = "hub-jeu-";
 type Fiche = { port?: number; memoire?: string; env?: Record<string, string>; donnees?: boolean };
 const sources: Record<string, string> = JSON.parse(readFileSync(join(RACINE, "catalogue/sources.json"), "utf8"));
 
+// --- Pour les dépôts privés : un jeton GitHub, donné à git et à rien d'autre (surtout pas à la construction des jeux).
+const jeton = env.GITHUB_TOKEN?.trim(); delete env.GITHUB_TOKEN;
+const accesGit: Record<string, string> = jeton ? { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.https://github.com/.extraHeader", GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${jeton}`).toString("base64")}` } : {};
+
 // --- Le secret partagé avec le hub
 const cle = randomBytes(24).toString("hex");
 writeFileSync(env.CLE_ATELIER ?? "/cle/atelier", cle, { mode: 0o644 });
@@ -25,8 +29,9 @@ const garder = async () => { await writeFile(FICHIER + ".neuf", JSON.stringify([
 
 function lancer(commande: string, args: string[], { minutes = 1, journal = null as string[] | null, dossier = undefined as string | undefined } = {}): Promise<string> {
   return new Promise((ok, non) => {
-    const p = execFile(commande, args, { timeout: minutes * 60_000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024, cwd: dossier, env: { ...env, GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: "https", GIT_CONFIG_NOSYSTEM: "1", BUILDKIT_PROGRESS: "plain", DOCKER_CLI_HINTS: "false" } }, (e, sortie, erreurs) => {
+    const p = execFile(commande, args, { timeout: minutes * 60_000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024, cwd: dossier, env: { ...env, GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: "https", GIT_CONFIG_NOSYSTEM: "1", BUILDKIT_PROGRESS: "plain", DOCKER_CLI_HINTS: "false", ...(commande === "git" && accesGit) } }, (e, sortie, erreurs) => {
       if (!e) return ok(sortie.trim());
+      if (/could not read Username|Repository not found|Authentication failed|error: 40[13]/i.test(erreurs)) return non(new Error(jeton ? "GitHub refuse l'accès : ce dépôt n'existe pas, ou le jeton GITHUB_TOKEN n'y a pas droit." : "Ce dépôt est privé, ou n'existe pas. Rends-le public, ou donne un jeton GitHub au hub (voir « Dépôts privés » dans le README)."));
       non(new Error(e.killed ? `Trop long : arrêté après ${minutes} minutes.` : (erreurs || sortie || e.message).trim().split("\n").slice(-6).join("\n").slice(-900)));
     });
     if (journal) for (const flux of [p.stdout, p.stderr]) flux?.on("data", (b) => { journal.push(...String(b).split("\n").filter((x) => x.trim()).map((x) => x.slice(0, 200))); journal.splice(0, Math.max(0, journal.length - 80)); });
@@ -75,34 +80,37 @@ async function repond(conteneur: string, port: number) {
   return false;
 }
 
+/** Les dernières lignes d'un jeu, sorties normales et erreurs mêlées. */
+const dernieresLignes = (nom: string) => new Promise<string>((ok) => execFile("docker", ["logs", "--tail", "12", nom], { timeout: 10_000 }, (_, a, b) => ok(`${b}${a}`.trim().slice(-900))));
+
 async function installer(j: EtatJeu) {
-  const { slug } = j, source = join(ICI, "source", slug), nom = PREFIXE + slug, neuf = `${nom}-neuf`, image = `${nom}:neuf`;
+  const { slug } = j, depot = join(ICI, "source", slug), source = join(depot, j.sous), nom = PREFIXE + slug, neuf = `${nom}-neuf`, image = `${nom}:neuf`;
   const etape = (e: string) => { j.etape = e; j.journal.push(`— ${e}`); };
   Object.assign(j, { etat: "travail", erreur: null, journal: [] });
   try {
     etape("Téléchargement");
-    await rm(source, { recursive: true, force: true }); await mkdir(join(ICI, "source"), { recursive: true });
-    await lancer("git", ["-c", "core.symlinks=false", "clone", "--depth", "1", "--single-branch", "--", j.git, source], { minutes: 10, journal: j.journal });
-    const [commit, sujet, date] = (await lancer("git", ["log", "-1", "--format=%H%x00%s%x00%cI"], { dossier: source })).split("\0"), version = { commit, sujet: sujet.slice(0, 160), date };
-    if (!existsSync(join(source, "Dockerfile"))) throw new Error("Il n'y a pas de Dockerfile à la racine du dépôt.");
+    await rm(depot, { recursive: true, force: true }); await mkdir(join(ICI, "source"), { recursive: true });
+    await lancer("git", ["-c", "core.symlinks=false", "clone", "--depth", "1", "--single-branch", ...(j.branche ? ["--branch", j.branche] : []), "--", j.git, depot], { minutes: 10, journal: j.journal });
+    const [commit, sujet, date] = (await lancer("git", ["log", "-1", "--format=%H%x00%s%x00%cI"], { dossier: depot })).split("\0"), version = { commit, sujet: sujet.slice(0, 160), date };
+    if (!existsSync(join(source, "Dockerfile"))) throw new Error(j.sous ? `Il n'y a pas de Dockerfile dans ${j.sous}.` : "Il n'y a pas de Dockerfile à la racine du dépôt.");
     const { fiche, poser } = await prendreFiche(slug, source, j.git), port = portDe(fiche);
     etape("Construction");
     await lancer("docker", ["build", "--pull", "--label", `hub.jeu=${slug}`, "-t", image, source], { minutes: 25, journal: j.journal });
     etape("Essai de la nouvelle version");
     await sansBruit(docker("network", "create", "--internal", "--label", `hub.jeu=${slug}`, nom)); await brancherHub(slug);
     // Au plus strict d'abord ; certaines images (nginx…) ont besoin d'écrire chez elles au démarrage.
-    let debout = false;
+    let debout = false, dit = "";
     for (const souple of [false, true]) {
       await sansBruit(docker("rm", "-f", neuf));
       await docker("run", "-d", "--name", neuf, ...droits(slug, fiche, souple), image);
       if ((debout = await repond(neuf, port))) break;
-      j.journal.push(...(await lancer("docker", ["logs", "--tail", "15", neuf]).catch(() => "")).split("\n"));
+      dit = await dernieresLignes(neuf);
     }
-    if (!debout) throw new Error(`Le jeu démarre mais ne répond pas sur le port ${port}. L'ancienne version continue de tourner.`);
+    if (!debout) throw new Error(`La nouvelle version ne répond pas sur le port ${port}.${dit && ` Ce qu'elle a dit :\n${dit}`}`);
     etape("Remplacement");
     await docker("network", "disconnect", nom, neuf); await docker("network", "connect", "--alias", `jeu-${slug}`, nom, neuf);
     await sansBruit(docker("rm", "-f", nom)); await docker("rename", neuf, nom); await docker("tag", image, `${nom}:actuel`); await sansBruit(docker("rmi", image));
-    await poser(); await rm(source, { recursive: true, force: true });
+    await poser(); await rm(depot, { recursive: true, force: true });
     await sansBruit(docker("image", "prune", "-f", "--filter", `label=hub.jeu=${slug}`));
     Object.assign(j, { etat: "marche", etape: "", version, dispo: null, bascules: j.bascules + 1 });
   } catch (e) {
@@ -123,11 +131,11 @@ async function retirer(slug: string) {
 let file: Promise<unknown> = Promise.resolve();
 const enFile = (f: () => Promise<unknown>) => { file = file.then(f).catch((e) => console.error(e)); };
 function mettreEnFile(j: EtatJeu) { Object.assign(j, { etat: "attente", etape: "En attente", erreur: null }); jeux.set(j.slug, j); enFile(() => (jeux.has(j.slug) ? installer(j) : Promise.resolve())); }
-const nouveau = (slug: string, git: string): EtatJeu => ({ slug, git, etat: "attente", etape: "", erreur: null, version: null, dispo: null, bascules: 0, journal: [] });
+const nouveau = (slug: string, git: string, branche = "", sous = ""): EtatJeu => ({ slug, git, branche, sous, etat: "attente", etape: "", erreur: null, version: null, dispo: null, bascules: 0, journal: [] });
 
 async function verifier(j: EtatJeu) {
   if (!j.version) return;
-  const tete = (await lancer("git", ["ls-remote", "--", j.git, "HEAD"]).catch(() => "")).split(/\s/)[0];
+  const tete = (await lancer("git", ["ls-remote", "--", j.git, j.branche ? `refs/heads/${j.branche}` : "HEAD"]).catch(() => "")).split(/\s/)[0];
   if (/^[0-9a-f]{40}$/.test(tete)) j.dispo = tete === j.version.commit ? null : tete;
 }
 /** Le hub a pu être recréé, un conteneur avoir disparu : on remet en place. */
@@ -140,10 +148,10 @@ async function veiller() {
 
 const actions: Record<string, (m: any) => unknown> = {
   ajouter(m) {
-    const { git, slug } = lireAdresse(m.url), deja = jeux.get(slug);
-    if (deja && deja.git !== git) throw new Error(`Un autre jeu s'appelle déjà « ${slug} ».`);
+    const { git, slug, branche, sous } = lireAdresse(m.url), deja = jeux.get(slug);
+    if (deja && (deja.git !== git || deja.sous !== sous)) throw new Error(`Un autre jeu s'appelle déjà « ${slug} ».`);
     if (deja && (deja.etat === "travail" || deja.etat === "attente")) throw new Error("Ce jeu est déjà en cours d'installation.");
-    mettreEnFile(deja ?? nouveau(slug, git)); return { slug };
+    mettreEnFile(deja ? Object.assign(deja, { branche }) : nouveau(slug, git, branche, sous)); return { slug };
   },
   maj(m) { const j = trouver(m); if (j.etat === "travail" || j.etat === "attente") throw new Error("C'est déjà en cours."); mettreEnFile(j); return {}; },
   retirer(m) { const j = trouver(m); if (j.etat === "travail") throw new Error("Attends la fin de l'installation."); enFile(() => retirer(j.slug)); return {}; },
