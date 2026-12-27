@@ -105,6 +105,8 @@
     if (e.source !== parent || e.data?.hub !== "code") return;
     fiche.code = e.data.code; garder(); donner(fiche.code);
   });
+  // L'hôte a pu ouvrir la partie pendant que cette page chargeait : on redemande son code.
+  if (!fiche.code) dire("pret");
   window.hub = Object.freeze({
     /** Identifiant de la partie, le même pour tous. */
     partie: fiche.partie,

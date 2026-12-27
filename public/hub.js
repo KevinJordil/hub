@@ -333,6 +333,7 @@ addEventListener("message", (ev) => {
   // Un jeu bavard ne doit ni couper la connexion au salon, ni couvrir les ordres du maître du salon.
   if (t - (cadre.depuis ?? 0) > 1000) { cadre.depuis = t; cadre.recus = 0; } if (++cadre.recus > 8 || JSON.stringify([m.session, m.resultats, m.code]).length > 60000) return;
   if (m.hub === "stock") { if (JSON.stringify(m.local ?? {}).length < 300000) garde.ecrire(`jeu:${cadre.slug}`, m.local); dire({ t: "session", partie, session: m.session }); }
+  if (m.hub === "pret" && cadre.code) cadre.f.contentWindow.postMessage({ hub: "code", code: cadre.code }, "*");
   if (m.hub === "code") dire({ t: "code", partie, code: String(m.code) });
   if (m.hub === "fini") dire({ t: "fini", partie, manche: m.manche, resultats: m.resultats });
   if (m.hub === "fermee") dire({ t: "fermee", partie, v: m.v });
