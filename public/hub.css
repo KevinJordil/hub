@@ -62,7 +62,7 @@ body[data-vue=jeu] { overflow: hidden; }
 .piece .bandes { --u: 3.75cqh; bottom: calc(100% - var(--mur-h)); border-bottom: .7rem solid var(--plinthe); }
 .sol { position: absolute; inset: var(--mur-h) 0 0; cursor: pointer; background: var(--tapis);
   background-image: radial-gradient(circle at 50% 0, var(--tapis2) 0 32%, transparent 33%), radial-gradient(circle at 50% 100%, var(--tapis2) 0 32%, transparent 33%); background-size: 5rem 3rem; background-position: 0 0, 2.5rem 0; }
-.lampes { position: absolute; inset: 0 0 auto; display: flex; justify-content: space-around; pointer-events: none; }
+.lampes { position: absolute; inset: 0; overflow: clip; display: flex; justify-content: space-around; pointer-events: none; }
 .lampes i { width: 5.4rem; height: 3.4rem; border-radius: 5rem 5rem .4rem .4rem; background: var(--tomate); position: relative; transform-origin: 50% -3rem; animation: balance 6s ease-in-out infinite alternate; }
 .lampes i:nth-child(even) { background: var(--moutarde); animation-delay: -3s; }
 .lampes i::before { content: ""; position: absolute; left: 50%; bottom: 100%; height: 4rem; border-left: 3px solid var(--plinthe); }
