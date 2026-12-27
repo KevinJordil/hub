@@ -1,0 +1,8 @@
+node_modules
+**/node_modules
+donnees
+.git
+.env
+test
+docs
+compose*.yaml

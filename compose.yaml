@@ -1,0 +1,38 @@
+# docker compose up -d --build      Le hub, puis tous les jeux, s'installent tout seuls.
+name: hub
+services:
+  hub:
+    build: { context: ., target: hub }
+    image: hub
+    restart: unless-stopped
+    labels: { hub.role: hub }
+    ports: ["${ADRESSE:-127.0.0.1}:${PORT:-8080}:8080"]
+    environment:
+      CODE_ADMIN: ${CODE_ADMIN:-}
+    volumes: ["donnees:/donnees", "jeux:/jeux:ro", "cle:/cle:ro"]
+    networks: [dehors, atelier]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    depends_on: [atelier]
+
+  # Le seul à parler à Docker. Aucun port : seul le hub peut le joindre.
+  atelier:
+    build: { context: ., target: atelier }
+    image: hub-atelier
+    restart: unless-stopped
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock", "atelier:/atelier", "jeux:/jeux", "cle:/cle"]
+    networks: [atelier]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  dehors:
+  atelier:
+
+volumes:
+  donnees:
+  jeux:
+  atelier:
+  cle:

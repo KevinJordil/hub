@@ -1,0 +1,23 @@
+{
+  "nom": "Pile à l'heure",
+  "description": "Appuie quand tu penses que le temps est écoulé, sans chrono. Le plus proche gagne la manche.",
+  "couleur": "#7a5cff",
+  "duree": "1 min",
+  "joueurs": {
+    "min": 1,
+    "max": 16
+  },
+  "options": [
+    {
+      "id": "manches",
+      "nom": "Manches",
+      "defaut": "3",
+      "choix": [
+        "1",
+        "3",
+        "5"
+      ]
+    }
+  ],
+  "enCours": true
+}

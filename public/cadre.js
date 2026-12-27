@@ -1,0 +1,112 @@
+// Ajouté par le hub en tête de la page de chaque jeu. Le jeu tourne dans un cadre isolé : ce fichier lui rend ce que
+// l'isolation enlève (localStorage, Workers, adresses « /… ») et lui donne window.hub pour parler au salon.
+(() => {
+  const m = /^\/g\/[^/]+\//.exec(location.pathname);
+  if (!m || parent === window) return;
+  const base = m[0];
+  // Le hub range tout dans le nom de la fenêtre : lisible tout de suite, et gardé si la page du jeu se recharge.
+  let fiche = {};
+  try { fiche = JSON.parse(window.name) || {}; } catch {}
+  fiche.local ??= {}; fiche.session ??= {}; fiche.manche ??= 0;
+  const dire = (quoi, plus) => parent.postMessage({ hub: quoi, ...plus }, "*");
+
+  let prevu = 0;
+  const ranger = () => { clearTimeout(prevu); prevu = 0; dire("stock", { local: fiche.local, session: fiche.session }); };
+  const garder = () => { window.name = JSON.stringify(fiche); prevu ||= setTimeout(ranger, 250); };
+  addEventListener("pagehide", () => prevu && ranger());
+
+  // --- localStorage, sessionStorage, cookies
+  const stockage = (sac) => {
+    const outils = {
+      getItem: (k) => (Object.hasOwn(sac, String(k)) ? sac[String(k)] : null),
+      setItem: (k, v) => { sac[String(k)] = String(v); garder(); },
+      removeItem: (k) => { delete sac[String(k)]; garder(); },
+      clear: () => { for (const k of Object.keys(sac)) delete sac[k]; garder(); },
+      key: (i) => Object.keys(sac)[i] ?? null,
+    };
+    return new Proxy(sac, {
+      get: (_, k) => (k === "length" ? Object.keys(sac).length : (Object.hasOwn(outils, k) ? outils[k] : Object.hasOwn(sac, k) ? sac[k] : undefined)),
+      set: (_, k, v) => { outils.setItem(k, v); return true; },
+      deleteProperty: (_, k) => { outils.removeItem(k); return true; },
+    });
+  };
+  const poser = (ou, nom, quoi) => { try { Object.defineProperty(ou, nom, { configurable: true, ...quoi }); } catch {} };
+  poser(window, "localStorage", { value: stockage(fiche.local) });
+  poser(window, "sessionStorage", { value: stockage(fiche.session) });
+  poser(document, "cookie", { get: () => "", set: () => {} });
+
+  // --- « /assets » et « /ws » deviennent « /g/<jeu>/assets » et « /g/<jeu>/ws »
+  const corriger = (u) => {
+    try {
+      const x = new URL(u, document.baseURI);
+      if (x.host !== location.host || x.pathname.startsWith(base)) return x.href;
+      x.pathname = base + x.pathname.slice(1);
+      return x.href;
+    } catch { return u; }
+  };
+  const vrai = { fetch: window.fetch, WebSocket: window.WebSocket, Worker: window.Worker, EventSource: window.EventSource, ouvrir: XMLHttpRequest.prototype.open };
+  window.fetch = (u, o) => vrai.fetch.call(window, u instanceof Request ? u : corriger(u), o);
+  XMLHttpRequest.prototype.open = function (methode, u, ...reste) { return vrai.ouvrir.call(this, methode, corriger(u), ...reste); };
+  window.EventSource = class extends vrai.EventSource { constructor(u, o) { super(corriger(u), o); } };
+  for (const nom of ["pushState", "replaceState"]) {
+    const avant = history[nom].bind(history);
+    history[nom] = (etat, titre, u) => { try { avant(etat, titre, u == null ? u : corriger(u)); } catch {} };
+  }
+  // Un cadre isolé n'a pas le droit de lancer un Worker depuis une adresse : on passe par un petit fichier créé ici.
+  window.Worker = class extends vrai.Worker {
+    constructor(u, o) {
+      const adresse = corriger(u);
+      if (/^(blob|data):/.test(adresse)) return super(adresse, o), this;
+      const code = o?.type === "module" ? `import ${JSON.stringify(adresse)};` : `importScripts(${JSON.stringify(adresse)});`;
+      super(URL.createObjectURL(new Blob([code], { type: "text/javascript" })), o);
+    }
+  };
+
+  const oreilles = [];
+  const lire = (d) => { if (typeof d !== "string") return null; try { return JSON.parse(d); } catch { return null; } };
+  window.WebSocket = class extends vrai.WebSocket {
+    #parler = (o) => super.send(JSON.stringify(o));
+    constructor(u, p) {
+      super(corriger(u), p ?? []);
+      if (!oreilles.length) return;
+      this.addEventListener("open", () => { for (const o of oreilles) o.ouvert?.(this.#parler); });
+      this.addEventListener("message", (e) => { const v = lire(e.data); if (v) for (const o of oreilles) o.recu?.(v, this.#parler); });
+    }
+    send(d) {
+      super.send(d);
+      if (oreilles.some((o) => o.envoye)) { const v = lire(d); if (v) for (const o of oreilles) o.envoye?.(v, this.#parler); }
+    }
+  };
+
+  // --- window.hub
+  if (!fiche.partie) return;
+  let donner, dernier = "";
+  const code = new Promise((ok) => (donner = ok));
+  if (fiche.code) donner(fiche.code);
+  addEventListener("message", (e) => {
+    if (e.source !== parent || e.data?.hub !== "code") return;
+    fiche.code = e.data.code; garder(); donner(fiche.code);
+  });
+  window.hub = Object.freeze({
+    /** Identifiant de la partie, le même pour tous. */
+    partie: fiche.partie, moi: fiche.moi, joueurs: fiche.joueurs, options: fiche.options,
+    /** Le code (ou le lien) de la partie, dès que l'hôte l'a partagé. */
+    code,
+    partager(c) { c = String(c); if (!c || c === fiche.code) return; fiche.code = c; garder(); donner(c); dire("code", { code: c }); },
+    /** L'hôte crée, les autres rejoignent. Après un rechargement, l'hôte rejoint aussi sa propre partie. */
+    entrer(creer, rejoindre) { if (fiche.moi.hote && !fiche.code) creer(); else code.then(rejoindre); },
+    /** Pour un pont : écouter ce que le jeu et son serveur se disent. { ouvert(parler), recu(message, parler), envoye(message, parler) } */
+    ecouter(o) { oreilles.push(o); },
+    /** Fin d'une manche : [{ id ou nom, rang?, score? }]. Chaque navigateur peut l'annoncer, elle ne compte qu'une fois. */
+    fini(resultats) {
+      const liste = [...resultats], cle = JSON.stringify(liste);
+      if (!liste.length || cle === dernier) return;
+      dernier = cle; setTimeout(() => (dernier = ""), 3000);
+      fiche.manche++; garder(); dire("fini", { manche: fiche.manche, resultats: liste });
+    },
+    /** Plus personne ne peut entrer dans cette partie (false : on peut de nouveau). */
+    fermer(oui = true) { dire("fermee", { v: !!oui }); },
+    /** Retour à la salle. */
+    quitter() { dire("quitter"); },
+  });
+})();

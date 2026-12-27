@@ -1,0 +1,6 @@
+node_modules
+donnees
+.env
+compose.override.yaml
+*.png
+.claude

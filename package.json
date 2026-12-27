@@ -1,0 +1,13 @@
+{
+  "name": "hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Un seul site pour tous nos mini-jeux : salon commun, un conteneur Docker par jeu.",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node serveur/index.ts",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": { "ws": "^8.18.0" }
+}
