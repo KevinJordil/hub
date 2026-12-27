@@ -52,6 +52,9 @@
     const avant = history[nom].bind(history);
     history[nom] = (etat, titre, u) => { try { avant(etat, titre, u == null ? u : corriger(u)); } catch {} };
   }
+  // Les images de fond écrites dans du HTML fait par le jeu : style="background:url(/fond.webp)"
+  const dedans = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+  Object.defineProperty(Element.prototype, "innerHTML", { ...dedans, set(v) { dedans.set.call(this, typeof v === "string" && v.includes("url(") ? v.replace(/(url\(\s*(?:["']|&quot;)?)\/(?!\/|g\/)/g, `$1${base}`) : v); } });
   // Images, sons et scripts créés par le jeu
   for (const [quoi, attribut] of [["Image", "src"], ["Media", "src"], ["Script", "src"], ["Source", "src"], ["Link", "href"]]) {
     const modele = window[`HTML${quoi}Element`].prototype, d = Object.getOwnPropertyDescriptor(modele, attribut);
@@ -89,6 +92,9 @@
       if (oreilles.some((o) => o.envoye)) { const v = lire(d); if (v) for (const o of oreilles) o.envoye?.(v, this.#parler); }
     }
   };
+
+  // Les fenêtres du navigateur sont bloquées dans un cadre : « confirm » dirait toujours non, et bloquerait le jeu.
+  window.alert = () => {}; window.confirm = () => true; window.prompt = () => null;
 
   // --- window.hub
   if (!fiche.partie) return;

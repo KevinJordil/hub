@@ -3,9 +3,10 @@ import { randomBytes } from "node:crypto";
 import type { Base, Joueur, Resultat } from "./base.ts";
 import type { Jeux, Jeu } from "./jeux.ts";
 
-export type Sortie = { envoyer: (m: unknown) => void; couper: () => void };
-export type Ligne = Sortie & { joueur: Joueur };
-type Present = { joueur: Joueur; lignes: Set<Ligne>; parti: number };
+export type Sortie = { envoyer: (m: unknown) => void; couper: (code?: number) => void };
+/** `tel` : il est venu avec un téléphone ou une tablette. */
+export type Ligne = Sortie & { joueur: Joueur; tel: boolean };
+type Present = { joueur: Joueur; lignes: Set<Ligne>; parti: number; tel: boolean; arrive: number };
 type Place = { nom: string; session: Record<string, string> };
 /** Le jeu choisi pour tout le salon. Il n'y en a qu'un à la fois : tous les présents y jouent. */
 type Table = {
@@ -23,17 +24,18 @@ type Table = {
   bilan: { cle: string; liste: (Resultat & { nom: string; couleur: string })[] } | null;
 };
 
+// `ancien` : il faut être là depuis ce temps pour voter, sinon un inconnu viendrait avec quatre faux amis. `manche` : pas deux résultats de suite.
 /** Onglet fermé, Alt+F4, réseau qui tousse : la place attend. En partie, bien plus longtemps. */
-export const ATTENTE = { hote: 5_000, salle: 12_000, partie: 15 * 60_000, vote: 45_000, revote: 60_000 };
+export const ATTENTE = { hote: 5_000, salle: 12_000, partie: 15 * 60_000, vote: 45_000, revote: 60_000, manche: 3_000, ancien: 120_000 };
 const FOULE = 60, ECRANS = 6, SESSION_MAX = 60_000;
 const id = (n = 6) => randomBytes(n).toString("hex");
-const sessionValable = (s: unknown) => !!s && typeof s === "object" && JSON.stringify(s).length <= SESSION_MAX;
+const sessionValable = (s: unknown) => !!s && typeof s === "object" && !Array.isArray(s) && Object.values(s).every((v) => typeof v === "string") && JSON.stringify(s).length <= SESSION_MAX;
 
 /** Accepte [{ id ou nom, rang?, score? }]. Sans rang, le meilleur score gagne ; sans score, l'ordre de la liste compte. */
 export function lireResultats(corps: unknown, joueurs: { id: string; nom: string }[]): Resultat[] {
   const vus = new Set<string>(), liste: Resultat[] = [];
   for (const r of (Array.isArray(corps) ? corps.slice(0, 64) : []) as any[]) {
-    const nom = String(r?.nom ?? "").trim().toLowerCase(), qui = joueurs.find((j) => j.id === r?.id || (nom && j.nom.toLowerCase() === nom))?.id;
+    const nom = typeof r?.nom === "string" ? r.nom.trim().toLowerCase() : "", qui = joueurs.find((j) => j.id === r?.id || (nom && j.nom.toLowerCase() === nom))?.id;
     if (!qui || vus.has(qui)) continue;
     vus.add(qui); liste.push({ id: qui, rang: Number.isInteger(r.rang) && r.rang > 0 && r.rang < 100 ? r.rang : 0, score: Number.isFinite(r.score) ? r.score : null });
   }
@@ -52,6 +54,8 @@ export class Salle {
   vote: { qui: string; par: string; oui: Set<string>; non: Set<string>; fin: number } | null = null; private perdus = new Map<string, number>();
   /** Sortis du salon sans pouvoir y revenir, avec leur nom. */
   bloques = new Map<string, string>();
+  /** Salon fermé : seuls ceux qui y étaient déjà peuvent entrer. */
+  private connus: Set<string> | null = null; private note = 0;
   ecrans = new Set<Sortie>(); private dernierChef: string | null = null; base: Base; jeux: Jeux; code: string; version: string; vide = Date.now(); private prevu: NodeJS.Timeout | null = null;
   private minuteur = setInterval(() => this.battre(), 1000).unref();
   constructor(base: Base, jeux: Jeux, code: string, version = "") { this.base = base; this.jeux = jeux; this.code = code; this.version = version; }
@@ -67,23 +71,25 @@ export class Salle {
     return essai;
   }
   rhabiller(j: Joueur) { const p = this.presents.get(j.id); if (p) { Object.assign(p.joueur, j, { nom: this.nomLibre(j.nom, j.id) }); this.changer(); } }
-  allumer(e: Sortie) { if (this.ecrans.size >= ECRANS) return false; this.ecrans.add(e); e.envoyer(this.vueEcran()); this.changer(); return true; }
+  allumer(e: Sortie) { this.ecrans.add(e); e.envoyer(this.vueEcran(e)); this.changer(); }
   eteindre(e: Sortie) { if (this.ecrans.delete(e)) this.changer(); }
-  entrer(l: Ligne): boolean {
-    if (this.bloques.has(l.joueur.id)) return false;
+  /** Pourquoi il ne peut pas entrer (null : un grand écran). 4002 : plein, 4003 : sorti par le maître du salon, 4004 : salon fermé. */
+  refus(qui: string | null) {
+    if (qui && this.bloques.has(qui)) return 4003; if (this.connus && !(qui && this.connus.has(qui))) return 4004;
+    return qui ? (!this.presents.has(qui) && this.presents.size >= FOULE ? 4002 : 0) : this.ecrans.size >= ECRANS ? 4002 : 0;
+  }
+  entrer(l: Ligne) {
     let p = this.presents.get(l.joueur.id);
     l.joueur.nom = this.nomLibre(l.joueur.nom, l.joueur.id);
     if (!p) {
-      if (this.presents.size >= FOULE) return false;
-      this.presents.set(l.joueur.id, (p = { joueur: l.joueur, lignes: new Set(), parti: 0 }));
+      this.presents.set(l.joueur.id, (p = { joueur: l.joueur, lignes: new Set(), parti: 0, tel: false, arrive: Date.now() }));
       this.base.signer(this.code, l.joueur.id);
     }
     // Un joueur, un onglet : le dernier ouvert prend la main. C'est aussi ce qui libère la place après un Alt+F4.
     for (const vieille of p.lignes) { vieille.envoyer({ t: "ailleurs" }); vieille.couper(); }
     p.lignes.clear();
-    p.joueur = l.joueur; p.lignes.add(l); p.parti = 0;
-    l.envoyer(this.vue(l.joueur.id));
-    this.changer(); return true;
+    p.joueur = l.joueur; p.lignes.add(l); p.parti = 0; p.tel = l.tel;
+    l.envoyer(this.vue(l.joueur.id)); this.changer();
   }
   perdre(l: Ligne) {
     const p = this.presents.get(l.joueur.id); if (!p) return;
@@ -91,7 +97,7 @@ export class Salle {
     if (!p.lignes.size) { p.parti = Date.now(); this.changer(); }
   }
   /** Il quitte le salon pour de bon, ou on l'en sort. */
-  chasser(qui: string, mot: object = {}) { this.quitterPartie(qui); this.table?.laisses.delete(qui); const p = this.presents.get(qui); this.presents.delete(qui); for (const l of p?.lignes ?? []) l.envoyer({ t: "dehors", ...mot }); this.changer(); }
+  chasser(qui: string, mot: object = {}) { this.quitterPartie(qui); this.table?.laisses.delete(qui); const p = this.presents.get(qui); this.presents.delete(qui); for (const l of p?.lignes ?? []) { l.envoyer({ t: "dehors", ...mot }); l.couper(); } this.changer(); }
   battre(t = Date.now()) {
     for (const [qui, p] of this.presents) {
       if (p.lignes.size) continue;
@@ -101,7 +107,7 @@ export class Salle {
     if (this.chef !== this.dernierChef || (this.vote && t > this.vote.fin)) this.changer();
     if (this.presents.size || this.ecrans.size) this.vide = t;
     // Plus personne : la prochaine fois, on repart sans jeu choisi.
-    else if (this.table || this.regarde) { this.table = null; this.regarde = null; this.changer(); }
+    else if (this.table || this.regarde || this.connus) { this.table = null; this.regarde = null; this.connus = null; this.changer(); }
   }
   private la(qui: string) { return !!this.presents.get(qui)?.lignes.size; }
   /** Le maître du salon, celui qui choisit le jeu : son créateur, ou celui que le salon a choisi depuis. S'il s'en va, le plus ancien le remplace jusqu'à son retour. Une page qui se recharge ne change rien. */
@@ -110,12 +116,15 @@ export class Salle {
   jouentA(slug: string) { const t = this.table; return t?.slug === slug && t.partie ? t.places.size : 0; }
 
   // --- Choisir un autre maître du salon
-  /** Il faut plus de la moitié de ceux qui sont là. */
-  private majorite() { return Math.floor([...this.presents.keys()].filter((q) => this.la(q)).length / 2) + 1; }
+  /** Ceux qui sont là depuis un moment, ou arrivés avant le maître du salon. */
+  private votants(t = Date.now()) { const depuis = this.presents.get(this.chef ?? "")?.arrive ?? 0; return [...this.presents].filter(([q, p]) => p.lignes.size && (t - p.arrive >= ATTENTE.ancien || p.arrive <= depuis)).map(([q]) => q); }
+  private tropNeuf(qui: string) { return this.votants().includes(qui) ? null : `Il faut être là depuis deux minutes pour voter. Encore ${Math.max(1, Math.ceil((ATTENTE.ancien - Date.now() + (this.presents.get(qui)?.arrive ?? 0)) / 1000))} secondes.`; }
+  /** Il faut plus de la moitié de ceux qui peuvent voter. */
+  private majorite() { return Math.floor(this.votants().length / 2) + 1; }
   private compterVote(t = Date.now()) {
     const v = this.vote; if (!v) return;
     if (!this.presents.has(v.qui) || this.chef === v.qui) { this.vote = null; return; }
-    const la = [...this.presents.keys()].filter((q) => this.la(q)), faut = this.majorite();
+    const la = this.votants(t), faut = this.majorite();
     if (la.filter((q) => v.oui.has(q)).length >= faut) { this.vote = null; this.base.nommer(this.code, v.qui); }
     else if (la.filter((q) => v.non.has(q)).length > la.length - faut || t > v.fin) {
       this.vote = null; this.perdus.set(v.par, t + ATTENTE.revote); this.tous({ t: "avis", texte: `Le vote n'est pas passé : ${this.presents.get(this.chef ?? "")?.joueur.nom} reste maître du salon.` });
@@ -167,7 +176,7 @@ export class Salle {
   }
 
   action(l: Ligne, m: any): string | null {
-    const j = l.joueur, p = this.presents.get(j.id); if (!p) return null;
+    const j = l.joueur, p = this.presents.get(j.id); if (!p?.lignes.has(l)) return null;
     const t = this.table, place = t?.places.get(j.id), hote = !!t?.partie && t.hote === j.id, chef = this.chef === j.id;
     switch (m.t) {
       case "geste": this.tous({ t: "geste", qui: j.id, quoi: String(m.quoi ?? "").slice(0, 12) }); return null;
@@ -176,17 +185,19 @@ export class Salle {
       case "regarder": if (!chef || !this.jeux.liste.has(String(m.slug))) return null; this.regarde = String(m.slug); break;
       // --- Les gens
       case "proposer": {
-        const qui = String(m.qui), attente = (this.perdus.get(j.id) ?? 0) - Date.now(); if (!this.presents.has(qui) || this.chef === qui) return null;
+        const qui = String(m.qui), attente = (this.perdus.get(j.id) ?? 0) - Date.now(); if (!this.presents.has(qui) || this.chef === qui) return null; const neuf = this.tropNeuf(j.id); if (neuf) return neuf;
         if (this.vote) return "Un vote est déjà en cours."; if (attente > 0) return `Le dernier vote n'est pas passé. Tu pourras en proposer un autre dans ${Math.ceil(attente / 1000)} secondes.`;
         this.vote = { qui, par: j.id, oui: new Set([j.id]), non: new Set(), fin: Date.now() + ATTENTE.vote }; break;
       }
-      case "voter": if (!this.vote || this.vote.oui.has(j.id) || this.vote.non.has(j.id)) return null; (m.oui === true ? this.vote.oui : this.vote.non).add(j.id); break;
+      case "voter": if (!this.vote || this.vote.oui.has(j.id) || this.vote.non.has(j.id)) return null; { const neuf = this.tropNeuf(j.id); if (neuf) return neuf; } (m.oui === true ? this.vote.oui : this.vote.non).add(j.id); break;
       case "nommer": if (!chef) return "Seul le maître du salon peut donner sa place."; if (!this.presents.has(String(m.qui))) return null; this.base.nommer(this.code, String(m.qui)); break;
       case "sortir": {
         const qui = String(m.qui), lui = this.presents.get(qui); if (!chef) return "Seul le maître du salon peut sortir quelqu'un."; if (!lui || qui === j.id) return null;
         if (m.bloquer === true) this.bloques.set(qui, lui.joueur.nom); this.chasser(qui, { par: j.nom, bloque: m.bloquer === true }); return null;
       }
       case "debloquer": if (!chef) return null; this.bloques.delete(String(m.qui)); break;
+      case "fermer": if (!chef) return "Seul le maître du salon peut fermer le salon."; this.connus = m.v === true ? new Set([...this.presents.keys(), this.base.createur(this.code) ?? ""]) : null; break;
+      case "eteindre": if (!chef) return "Seul le maître du salon peut éteindre les télés."; for (const e of this.ecrans) e.couper(4005); return null;
       case "choisir": {
         const jeu = this.jeux.liste.get(String(m.slug)); if (!jeu) return "Jeu inconnu.";
         if (!chef) return "C'est le maître du salon qui choisit le jeu.";
@@ -234,8 +245,10 @@ export class Salle {
   }
   /** Ce que dit un grand écran. Il ne joue pas : il montre, et pour un jeu « commun » il annonce le code et le résultat. */
   actionEcran(e: Sortie, m: any) {
-    const t = this.surEcran(); if (!t?.partie) return;
-    if (m.t === "entrer") return e.envoyer({ t: "fiche", partie: this.vueEcran().partie, session: t.partie.ecran });
+    const t = this.surEcran(), tient = this.principal(e); if (!t?.partie) return;
+    if (m.t === "entrer") return e.envoyer({ t: "fiche", partie: this.vueEcran(e).partie, session: tient ? t.partie.ecran : {} });
+    // N'importe qui peut ouvrir un écran avec le code du salon : seul le premier branché fait tourner le jeu, les autres regardent.
+    if (!tient) return;
     if (m.t === "arreter") { this.reposer(t); return this.changer(); }
     if (m.partie !== t.partie.id) return;
     if (m.t === "code" && m.code) t.partie.code = String(m.code).slice(0, 200);
@@ -254,10 +267,10 @@ export class Salle {
     return null;
   }
   private noter(t: Table, m: any) {
-    const p = t.partie!; if (m.manche !== p.manches + 1) return;
+    const p = t.partie!; if (!Number.isInteger(m.manche) || m.manche <= p.manches || m.manche > p.manches + 5 || Date.now() - this.note < ATTENTE.manche) return;
     const qui = [...t.places].map(([q, x]) => ({ id: q, nom: x.nom, couleur: this.couleurDe(q) })), liste = lireResultats(m.resultats, qui);
     if (!liste.length) return;
-    const cle = `${p.id}-${++p.manches}`;
+    const cle = `${p.id}-${(p.manches = m.manche)}`; this.note = Date.now();
     this.base.noter(cle, this.code, t.slug, liste);
     t.bilan = { cle, liste: liste.map((r) => { const x = qui.find((y) => y.id === r.id)!; return { ...r, nom: x.nom, couleur: x.couleur }; }) };
     this.changer();
@@ -270,10 +283,10 @@ export class Salle {
   private commun() {
     const x = this.table;
     return {
-      t: "salle", version: this.version, salon: this.code, chef: this.chef, ecrans: this.ecrans.size, jeux: [...this.jeux.liste.values()].map(({ url: _, ...j }: Jeu) => j),
-      gens: [...this.presents.values()].map((p) => ({ ...p.joueur, la: p.lignes.size > 0, envie: this.envies.get(p.joueur.id) ?? null })),
+      t: "salle", version: this.version, salon: this.code, chef: this.chef, ecrans: this.ecrans.size, jeux: [...this.jeux.liste.values()].map(({ url: _, manque: _m, regles: _r, commandes: _c, ...j }: Jeu) => j),
+      gens: [...this.presents.values()].map((p) => ({ ...p.joueur, la: p.lignes.size > 0, tel: p.tel, envie: this.envies.get(p.joueur.id) ?? null })),
       regarde: this.regarde && this.jeux.liste.has(this.regarde) ? this.regarde : null,
-      vote: this.vote && { qui: this.vote.qui, par: this.vote.par, oui: [...this.vote.oui], non: [...this.vote.non], faut: this.majorite() },
+      vote: this.vote && { qui: this.vote.qui, par: this.vote.par, oui: [...this.vote.oui], non: [...this.vote.non], faut: this.majorite(), votants: this.votants() }, ferme: !!this.connus,
       table: x && { slug: x.slug, options: x.options, prets: [...x.prets].filter((q) => this.presents.has(q)), passe: [...x.passe].filter((q) => this.presents.has(q)), enJeu: !!x.partie, blocage: x.partie ? null : this.blocage(x), fermee: x.partie ? this.fermeeA(x) : null, places: [...x.places.keys()].map((q) => ({ id: q, la: this.la(q) })), bilan: x.bilan },
     };
   }
@@ -284,13 +297,14 @@ export class Salle {
     const t = this.table;
     return { ...commun, moi: this.presents.get(qui)?.joueur ?? null, bloques: qui === commun.chef ? [...this.bloques].map(([id, nom]) => ({ id, nom })) : [], partie: t?.partie && t.places.has(qui) ? this.partie(t, this.jeux.liste.get(t.slug)?.ecran === "commun" ? "manette" : "joueur", t.hote === qui) : null };
   }
-  vueEcran(commun = this.commun()) { const t = this.surEcran(); return { ...commun, moi: null, partie: t ? this.partie(t, "ecran", true) : null }; }
+  private principal(e: Sortie) { return this.ecrans.values().next().value === e; }
+  vueEcran(e: Sortie, commun = this.commun()) { const t = this.surEcran(); return { ...commun, moi: null, partie: t ? this.partie(t, "ecran", this.principal(e)) : null }; }
   tous(m: unknown, sauf?: Ligne) { for (const p of this.presents.values()) for (const l of p.lignes) if (l !== sauf) l.envoyer(m); for (const e of this.ecrans) e.envoyer(m); }
   /** Plusieurs changements d'affilée ne partent qu'une fois. */
   changer = () => { if (!this.eteinte) this.prevu ??= setTimeout(() => {
     this.prevu = null; for (const q of this.envies.keys()) if (!this.presents.has(q)) this.envies.delete(q);
     this.compterVote(); this.lancer(); this.dernierChef = this.chef; const commun = this.commun();
     for (const [q, p] of this.presents) if (p.lignes.size) { const v = this.vue(q, commun); for (const l of p.lignes) l.envoyer(v); }
-    if (this.ecrans.size) { const v = this.vueEcran(commun); for (const e of this.ecrans) e.envoyer(v); }
+    for (const e of this.ecrans) e.envoyer(this.vueEcran(e, commun));
   }, 30); };
 }

@@ -36,6 +36,7 @@ export class Base {
       CREATE TABLE IF NOT EXISTS appareils(jeton TEXT PRIMARY KEY, joueur TEXT NOT NULL REFERENCES joueurs(id) ON DELETE CASCADE);
       CREATE TABLE IF NOT EXISTS admin(seul INTEGER PRIMARY KEY CHECK(seul=1), mdp BLOB NOT NULL, sel BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS admin_sessions(jeton TEXT PRIMARY KEY, fin INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS codes(empreinte TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS salons(code TEXT PRIMARY KEY, vu INTEGER NOT NULL, createur TEXT);
       CREATE TABLE IF NOT EXISTS manches(id TEXT PRIMARY KEY, salon TEXT NOT NULL REFERENCES salons(code) ON DELETE CASCADE, jeu TEXT NOT NULL, fin INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS points(partie TEXT NOT NULL REFERENCES manches(id) ON DELETE CASCADE, joueur TEXT NOT NULL REFERENCES joueurs(id) ON DELETE CASCADE, rang INTEGER NOT NULL, score REAL, points INTEGER NOT NULL, PRIMARY KEY(partie, joueur));
@@ -46,7 +47,9 @@ export class Base {
   }
   /** Ce qui n'a plus servi depuis longtemps s'efface. */
   nettoyer(t = Date.now()) {
-    this.db.prepare("DELETE FROM joueurs WHERE vu<?").run(t - GARDE_JOUEUR); this.db.prepare("DELETE FROM salons WHERE vu<?").run(t - GARDE_SALON); this.db.prepare("DELETE FROM admin_sessions WHERE fin<?").run(t);
+    this.db.prepare("DELETE FROM joueurs WHERE vu<?").run(t - GARDE_JOUEUR); this.db.prepare("DELETE FROM salons WHERE vu<?").run(t - GARDE_SALON);
+    // Ouvert, puis personne n'y est jamais entré.
+    this.db.prepare("DELETE FROM salons WHERE vu<? AND createur IS NULL AND code NOT IN (SELECT salon FROM manches)").run(t - 2 * JOUR); this.db.prepare("DELETE FROM admin_sessions WHERE fin<?").run(t);
   }
 
   // --- Les joueurs. L'appareil garde un jeton : c'est lui qui rend sa place à quelqu'un, jamais le pseudo.
@@ -65,16 +68,19 @@ export class Base {
     this.db.prepare("INSERT INTO admin VALUES(1,?,?) ON CONFLICT(seul) DO UPDATE SET mdp=excluded.mdp, sel=excluded.sel").run(hache, sel); this.db.exec("DELETE FROM admin_sessions");
   }
   async verifierMdp(mdp: string) { const l = this.db.prepare("SELECT * FROM admin").get() as Ligne | undefined; return !!l && timingSafeEqual(await chiffrer(mdp, Buffer.from(l.sel), 32, COUT), Buffer.from(l.mdp)); }
+  codeUse(code: string) { return !!this.db.prepare("SELECT 1 FROM codes WHERE empreinte=?").get(empreinte(code)); }
+  userCode(code: string) { this.db.prepare("INSERT OR IGNORE INTO codes VALUES(?)").run(empreinte(code)); }
   ouvrirAdmin() { const jeton = randomBytes(24).toString("base64url"); this.db.prepare("INSERT INTO admin_sessions VALUES(?,?)").run(empreinte(jeton), Date.now() + GARDE_ADMIN); return jeton; }
   fermerAdmin(jeton: string) { this.db.prepare("DELETE FROM admin_sessions WHERE jeton=?").run(empreinte(jeton)); }
   estAdmin(jeton: string | null) { return !!jeton && !!this.db.prepare("SELECT 1 FROM admin_sessions WHERE jeton=? AND fin>?").get(empreinte(jeton), Date.now()); }
 
   // --- Les salons
   creerSalon(): string {
-    for (;;) {
+    for (let i = 0; i < 100; i++) {
       const code = Array.from(randomBytes(4), (b) => LETTRES[b % LETTRES.length]).join("");
       if (this.db.prepare("INSERT OR IGNORE INTO salons(code, vu) VALUES(?,?)").run(code, Date.now()).changes) return code;
     }
+    throw new Error("Plus aucun code de salon libre.");
   }
   /** Vrai si le salon existe ; il est alors gardé trois mois de plus. */
   salon(code: string) { return this.db.prepare("UPDATE salons SET vu=? WHERE code=?").run(Date.now(), code).changes > 0; }

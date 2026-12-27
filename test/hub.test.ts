@@ -2,6 +2,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import net from "node:net";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +10,10 @@ import { WebSocket, WebSocketServer } from "ws";
 import { demarrer } from "../serveur/hub.ts";
 import { ATTENTE, lireResultats } from "../serveur/salle.ts";
 import { lireAdresse } from "../atelier/adresse.ts";
+import { lireFiche } from "../serveur/jeux.ts";
+import { controler, controlerImage } from "../atelier/controle.ts";
+import { Base } from "../serveur/base.ts";
+import { adresse, maison } from "../serveur/visiteur.ts";
 
 const dossier = mkdtempSync(join(tmpdir(), "hub-"));
 let hub: Awaited<ReturnType<typeof demarrer>>, jeu: http.Server, base = "", vus: http.IncomingMessage[] = [];
@@ -28,7 +33,7 @@ before(async () => {
   new WebSocketServer({ server: jeu }).on("connection", (s, q) => { vus.push(q); s.on("message", (m) => s.send(`echo ${m}`)); });
   await new Promise<void>((ok) => jeu.listen(0, ok));
   const url = `http://127.0.0.1:${(jeu.address() as any).port}`;
-  hub = await demarrer({ port: 0, jeux: join(dossier, "jeux"), base: join(dossier, "hub.db"), adresses: { faux: url, tardif: url, tele: url }, codeAdmin: "ouvre-toi" });
+  hub = await demarrer({ port: 0, jeux: join(dossier, "jeux"), base: join(dossier, "hub.db"), adresses: { faux: url, tardif: url, tele: url }, codeAdmin: "ouvre-toi-sesame" });
   base = `http://localhost:${hub.port}`;
 });
 after(() => { hub.arreter(); jeu.close(); jeu.closeAllConnections(); rmSync(dossier, { recursive: true, force: true }); });
@@ -54,7 +59,7 @@ class Ami {
 async function jouer(slug: string, l: Ami[]) { l[0].dire({ t: "choisir", slug }); await attendre(() => l.every((x) => x.table?.slug === slug && !x.table.enJeu)); for (const x of l) x.dire({ t: "pret" }); await attendre(() => l.every((x) => x.etat.partie), `${slug} lancé`); return l[0].etat.partie.id as string; }
 async function attendre<T>(f: () => T, quoi = f.toString()): Promise<T> { for (let i = 0; i < 200; i++) { const v = f(); if (v) return v; await new Promise((ok) => setTimeout(ok, 10)); } throw new Error(`Jamais arrivé : ${quoi}`); }
 
-ATTENTE.hote = 60; // le temps qu'une page se recharge, en plus court
+ATTENTE.manche = 0; ATTENTE.ancien = 0; ATTENTE.hote = 60; // le temps qu'une page se recharge, en plus court
 test("joueurs : un pseudo suffit, l'appareil se souvient, le lien personnel sert une fois", async () => {
   const a = await poster("moi", { nom: "  Zoé  ", look: { couleur: "#3d8bfd", chapeau: "pirate", lunettes: "<script>" } }); assert.equal(a.code, 200); assert.match(a.brut, /HttpOnly; SameSite=Lax/);
   assert.deepEqual([a.corps.moi.nom, a.corps.moi.look.couleur, a.corps.moi.look.chapeau, a.corps.moi.look.lunettes], ["Zoé", "#3d8bfd", "pirate", "rien"]);
@@ -68,8 +73,8 @@ test("joueurs : un pseudo suffit, l'appareil se souvient, le lien personnel sert
 test("admin : un seul mot de passe, choisi avec le code, et tout est fermé aux autres", async () => {
   const joueur = await poster("moi", { nom: "Curieux" }), admin = (cookie: string) => fetch(`${base}/api/admin`, { headers: { cookie } });
   assert.equal((await admin(joueur.cookie)).status, 403); assert.equal((await poster("admin/jeu", { action: "ajouter", url: "https://x.y/a/b" }, joueur.cookie)).code, 403); assert.equal((await poster("admin/entrer", { mdp: "motdepasse" })).code, 401);
-  assert.equal((await poster("admin/choisir", { code: "non", mdp: "motdepasse" })).code, 403); assert.equal((await poster("admin/choisir", { code: "ouvre-toi", mdp: "court" })).code, 400); assert.equal((await poster("admin/choisir", { code: "ouvre-toi", mdp: "x".repeat(21) })).code, 400);
-  const a = await poster("admin/choisir", { code: "ouvre-toi", mdp: "motdepasse" }); assert.equal(a.code, 200); assert.match(a.brut, /HttpOnly; SameSite=Strict/); assert.equal((await poster("admin/choisir", { code: "ouvre-toi", mdp: "motdepasse2" })).code, 403, "le code ne sert qu'une fois");
+  assert.equal((await poster("admin/choisir", { code: "non", mdp: "motdepasse" })).code, 403); assert.equal((await poster("admin/choisir", { code: "ouvre-toi-sesame", mdp: "court" })).code, 400); assert.equal((await poster("admin/choisir", { code: "ouvre-toi-sesame", mdp: "x".repeat(21) })).code, 400);
+  const a = await poster("admin/choisir", { code: "ouvre-toi-sesame", mdp: "motdepasse" }); assert.equal(a.code, 200); assert.match(a.brut, /HttpOnly; SameSite=Strict/); assert.equal((await poster("admin/choisir", { code: "ouvre-toi-sesame", mdp: "motdepasse2" })).code, 403, "le code ne sert qu'une fois");
   assert.equal((await admin(a.cookie)).status, 200); const b = await poster("admin/entrer", { mdp: "motdepasse" }); assert.equal(b.code, 200); assert.equal((await moiDe(b.cookie)).admin, true);
   const c = await poster("admin/choisir", { mdp: "vingt-caracteres-ok!" }, a.cookie); assert.equal(c.code, 200); assert.equal((await admin(b.cookie)).status, 403, "changer le mot de passe ferme les autres sessions");
   await poster("admin/sortir", {}, c.cookie); assert.equal((await admin(c.cookie)).status, 403);
@@ -93,8 +98,8 @@ test("grand écran : il montre le salon, et porte les jeux à un seul écran", a
   a.dire({ t: "choisir", slug: "tele" }); await attendre(() => b.table); assert.match(a.table.blocage, /grand écran/); for (const x of [a, b]) x.dire({ t: "pret" }); await attendre(() => a.table.prets.length === 2); assert.equal(a.etat.partie, null);
   let e = await Ami.ecran(code); assert.equal(e.etat.moi, null); assert.equal(e.etat.gens.length, 2);
   await attendre(() => a.etat.partie && b.etat.partie && e.etat.partie, "l'écran allumé, ça part tout seul"); assert.deepEqual([a.etat.partie.role, b.etat.partie.role, e.etat.partie.role], ["manette", "manette", "ecran"]); const partie = e.etat.partie.id; assert.equal(a.etat.partie.id, partie);
-  e.dire({ t: "session", partie, session: { s: 1 } }); e.dire({ t: "code", partie, code: "ECRAN" }); await attendre(() => b.etat.partie.code === "ECRAN");
-  e.tuer(); await attendre(() => a.etat.ecrans === 0); e = await Ami.ecran(code); assert.equal(e.etat.partie.id, partie, "l'écran rechargé reprend le jeu"); e.dire({ t: "entrer" }); await attendre(() => e.fiche); assert.deepEqual(e.fiche.session, { s: 1 });
+  e.dire({ t: "session", partie, session: { s: "1" } }); e.dire({ t: "code", partie, code: "ECRAN" }); await attendre(() => b.etat.partie.code === "ECRAN");
+  e.tuer(); await attendre(() => a.etat.ecrans === 0); e = await Ami.ecran(code); assert.equal(e.etat.partie.id, partie, "l'écran rechargé reprend le jeu"); e.dire({ t: "entrer" }); await attendre(() => e.fiche); assert.deepEqual(e.fiche.session, { s: "1" });
   e.dire({ t: "fini", partie, manche: 1, resultats: [{ id: b.id, score: 5 }, { id: a.id, score: 2 }] }); await attendre(() => a.table.bilan); assert.equal(((await (await fetch(`${base}/api/classement?salon=${code}`)).json()) as any)[0].nom, "Ida"); assert.deepEqual(await (await fetch(`${base}/api/classement?salon=${await salonNeuf()}`)).json(), []);
   e.dire({ t: "geste", quoi: "salut" }); e.dire({ t: "arreter" }); await attendre(() => !a.etat.partie && !e.etat.partie);
   await jouer("faux", [a, b]); assert.equal(a.etat.partie.role, "joueur"); assert.equal(e.etat.partie, null, "pour un jeu chacun son écran, le grand écran garde le salon");
@@ -189,6 +194,74 @@ test("envies, et celui qui regarde : un joueur de trop ne bloque plus personne",
   // Même le maître du salon peut regarder : un autre ouvre la partie.
   a.dire({ t: "passer" }); await attendre(() => [b, c, d].every((x) => x.etat.partie)); assert.equal(a.etat.partie, null); assert.ok(b.etat.partie.hote); assert.equal(envie(b), null, "on joue : les envies repartent de zéro");
   await new Promise((ok) => setTimeout(ok, 80)); assert.equal(a.etat.partie, null); a.dire({ t: "choisir", slug: "tardif" }); await attendre(() => [a, b, c, d].every((x) => !x.etat.partie && x.table.slug === "tardif"), "changer de jeu en pleine partie emmène tout le monde"); assert.deepEqual(a.table.passe, []); for (const x of l) x.tuer();
+});
+
+test("fiche d'un jeu : on garde ce qui a du sens, on dit ce qui manque", async () => {
+  const f = lireFiche("x", { nom: "X", description: "d", duree: { min: 5, max: 10 }, joueurs: { min: 2, max: 6, ideal: { min: 3, max: 5 }, robots: true }, niveau: "Facile", genres: ["Course", "course", "tricot"], camps: "equipes", but: "Finir premier.", regles: ["un", 3, " "], commandes: [{ action: "Sauter", ordinateur: "Espace" }, { action: "rien" }], telephone: "paysage" }, ["vignette.webp"]);
+  assert.deepEqual([f.duree, f.min, f.max, f.ideal, f.robots, f.niveau, f.genres, f.camps, f.regles, f.commandes, f.telephone, f.paysage], [{ min: 5, max: 10 }, 2, 6, { min: 3, max: 5 }, true, "facile", ["course"], "equipes", ["un"], [{ action: "Sauter", ordinateur: "Espace", telephone: "" }], true, true]);
+  assert.deepEqual(f.manque, ["un genre connu (« tricot » ne l'est pas)"]);
+  assert.deepEqual([lireFiche("x", { duree: "5 à 10 min" }).duree, lireFiche("x", { duree: "bientôt" }).duree, lireFiche("x", { duree: 3 }).duree, lireFiche("x", { duree: { min: 9, max: 2 } }).duree], [{ min: 5, max: 10 }, null, { min: 3, max: 3 }, null]);
+  assert.equal(lireFiche("x", { joueurs: { min: 1, max: 4, ideal: { min: 2, max: 9 } } }).ideal, null); for (const n of [null, 3, [], { genres: 1, regles: {}, commandes: [null], duree: [], joueurs: 2 }]) assert.ok(lireFiche("x", n).manque.length > 5);
+  const code = await salonNeuf(), a = await Ami.neuf("F1", code), j = a.etat.jeux.find((x: any) => x.slug === "faux"); assert.ok(!("manque" in j) && !("regles" in j) && !("url" in j)); assert.equal(a.etat.gens[0].tel, false);
+  assert.deepEqual(await (await fetch(`${base}/api/jeu?slug=faux`)).json(), { regles: [], commandes: [] }); assert.equal((await fetch(`${base}/api/jeu?slug=__proto__`)).status, 404); a.tuer();
+});
+
+test("messages : ce qui n'a pas de sens est ignoré, les autres continuent", async () => {
+  const code = await salonNeuf(), a = await Ami.neuf("Sain", code), x = await Ami.neuf("Tordu", code), profond = "[".repeat(20_000) + "]".repeat(20_000), brut = (x: string) => new Promise<string>((ok) => { const s = net.connect(hub.port, "127.0.0.1", () => s.write(x)); let r = ""; s.on("data", (d) => (r += d)); s.on("close", () => ok(r)); s.on("error", () => ok(r)); setTimeout(() => s.destroy(), 500); });
+  assert.match(await brut("GET // HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"), /^HTTP\/1.1 400/); assert.match(await brut("GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"), /^HTTP\/1.1 400/);
+  for (const t of ["geste", "envie", "regarder", "proposer", "voter", "nommer", "sortir", "debloquer", "choisir", "option", "code", "session", "fini", "fermer", "__proto__"]) for (const v of ['{"toString":1}', profond, "null", "[1]", '"constructor"', "1e999"]) {
+    await x.venir(); x.ws.on("error", () => {}); x.ws.send(`{"t":"${t}","slug":${v},"quoi":${v},"qui":${v},"code":${v},"id":${v},"valeur":${v},"session":${v},"resultats":[{"nom":${v},"id":${v}}],"manche":${v}}`); x.dire({ t: "partir" }); x.ws.close(); x.recus = [];
+  }
+  for (const corps of ["null", "[]", "1", '{"nom":{"toString":1}}', profond.slice(0, 2000)]) assert.equal((await fetch(`${base}/api/moi`, { method: "POST", headers: { origin: base }, body: corps })).status, 400, corps.slice(0, 20));
+  a.dire({ t: "geste", quoi: "saute" }); await attendre(() => a.recus.some((m) => m.t === "geste" && m.qui === a.id)); assert.equal((await fetch(`${base}/sante`)).status, 200); a.tuer();
+});
+
+test("salon : on vote quand on est là depuis un moment, et le maître du salon peut fermer", async () => {
+  ATTENTE.ancien = 60_000;
+  try {
+    const code = await salonNeuf(), a = await Ami.neuf("Chef", code), b = await Ami.neuf("Ami", code), faux = await Promise.all(["F1", "F2", "F3"].map((n) => Ami.neuf(n, code)));
+    faux[0].dire({ t: "proposer", qui: faux[0].id }); await faux[0].refus(/deux minutes/); salle(code).presents.get(b.id)!.arrive -= 61_000; b.dire({ t: "proposer", qui: b.id }); await attendre(() => a.etat.vote); assert.deepEqual([a.etat.vote.faut, a.etat.vote.votants.length], [2, 2]);
+    for (const f of faux) f.dire({ t: "voter", oui: true }); await faux[2].refus(/deux minutes/); assert.equal(a.etat.chef, a.id); a.dire({ t: "voter", oui: true }); await attendre(() => a.etat.chef === b.id);
+    a.dire({ t: "fermer", v: true }); await a.refus(/maître du salon/); b.dire({ t: "fermer", v: true }); await attendre(() => b.etat.ferme); const cookie = (await poster("moi", { nom: "Tard" })).cookie;
+    const essai = (quoi: string, c = "") => new Promise<number>((ok) => { const w = new WebSocket(`${base.replace("http", "ws")}/temps-reel?${quoi}=${code}`, { headers: { cookie: c, origin: base } }); w.on("close", ok); w.on("message", () => { ok(0); w.close(); }); });
+    assert.deepEqual([await essai("salon", cookie), await essai("ecran"), await essai("salon", a.cookie)], [4004, 4004, 0]); b.dire({ t: "fermer", v: false }); await attendre(() => !b.etat.ferme); assert.equal(await essai("ecran"), 0);
+    const e = await Ami.ecran(code); a.dire({ t: "eteindre" }); b.dire({ t: "eteindre" }); await attendre(() => e.ferme === 4005); for (const x of [a, b, ...faux]) x.tuer();
+  } finally { ATTENTE.ancien = 0; }
+});
+
+test("limites : par maison et pour tout le monde ; un fichier de jeu n'est qu'un fichier", async () => {
+  assert.deepEqual(["::ffff:1.2.3.4", "1.2.3.4", "2001:db8:1:2:3:4:5:6", "2001:db8:1:2::9", "::1", "2001:db8::1"].map(maison), ["1.2.3.4", "1.2.3.4", "2001:db8:1:2", "2001:db8:1:2", "0:0:0:0", "2001:db8:0:0"]);
+  const essai = (ip: string) => fetch(`${base}/api/salon`, { method: "POST", headers: { origin: base, "x-forwarded-for": ip }, body: "{}" }).then((r) => r.status);
+  const codes: number[] = []; for (let i = 0; i < 32; i++) codes.push(await essai(`2001:db8:1:2::${i.toString(16)}`)); assert.equal(codes.at(-1), 429); for (let i = 0; i < 300; i++) if ((await essai(`10.0.${i >> 8}.${i & 255}`)) === 429) break; assert.equal(await essai("10.9.9.9"), 429, "la limite commune");
+  const r = await fetch(`${base}/jeux/faux/pont.js`); assert.match(r.headers.get("content-security-policy")!, /^sandbox/);
+  const b = new Base(join(dossier, "autre.db")); assert.equal(b.codeUse("abc"), false); b.userCode("abc"); assert.equal(b.codeUse("abc"), true); const vide = b.creerSalon(), garde = b.creerSalon(); b.signer(garde, "x"); b.nettoyer(Date.now() + 3 * 24 * 3600_000); assert.deepEqual([b.salon(vide), b.salon(garde)], [false, true]); b.fermer();
+  await assert.rejects(demarrer({ port: 0, jeux: join(dossier, "jeux"), base: join(dossier, "court.db"), codeAdmin: "1234" }), /12 caractères/);
+});
+
+test("atelier : ce qu'on vérifie sur un jeu avant de le construire", () => {
+  const d = join(dossier, "depot"), avec = (docker: string, ...f: string[]) => { rmSync(d, { recursive: true, force: true }); mkdirSync(d); writeFileSync(join(d, "Dockerfile"), docker); for (const x of f) writeFileSync(join(d, x), ""); return controler(d); };
+  assert.deepEqual(avec("FROM node:24-alpine AS base\nFROM base\nFROM scratch\nCOPY . .\nUSER node", "package.json", "package-lock.json"), { refus: [], conseils: [] });
+  assert.equal(avec("FROM node:24\nRUN \\\n --network=host curl x").refus.length, 1); assert.equal(avec("FROM node:24\nRUN --security=insecure x").refus.length, 1); assert.equal(avec("FROM node:24\nLABEL a=b hub.role=hub").refus.length, 1); assert.equal(avec("FROM node:24\n# LABEL hub.role=hub").refus.length, 0);
+  assert.equal(avec("FROM node\nFROM nginx:latest\nFROM registre.x:5000/a/b\nADD https://x/y /z", "package.json", ".env").conseils.length, 6); assert.deepEqual([undefined, "root", "0:0", "node", "1000:1000"].map((User) => controlerImage({ User }).length), [1, 1, 1, 0, 0]);
+});
+
+test("relais : un jeu qui répond de travers ne gêne que lui", async () => {
+  const prises: net.Socket[] = [], tordu = net.createServer((s) => { prises.push(s); s.on("error", () => {}); s.on("data", (d) => {
+    const q = String(d), rep = (t: string) => s.write(t.replaceAll("|", "\r\n"));
+    if (/^GET \/ws-non /.test(q)) return rep("HTTP/1.1 200 OK|Content-Length: 2|Connection: keep-alive||ok");
+    if (/^GET \/ws-oui /.test(q)) return rep("HTTP/1.1 101 Switching Protocols|Upgrade: websocket|Connection: Upgrade|Set-Cookie: hub=x|Sec-WebSocket-Accept: abc||salut");
+    if (/^GET \/zero /.test(q)) return rep("HTTP/1.1 000 Rien|Content-Length: 0||"); if (/^GET \/trailer /.test(q)) return rep("HTTP/1.1 200 OK|Trailer: x|WWW-Authenticate: Basic|NEL: x|Content-Length: 2||ok");
+    const lourd = "<a".repeat(100_000) + "<style>".repeat(30_000); rep(`HTTP/1.1 200 OK|Content-Type: text/html|Content-Length: ${lourd.length}||${lourd}`);
+  }); });
+  await new Promise<void>((ok) => tordu.listen(0, "127.0.0.1", ok)); const faux = hub.jeux.liste.get("faux")!, avant = faux.url; faux.url = `http://127.0.0.1:${(tordu.address() as any).port}`;
+  const brut = (chemin: string) => new Promise<string>((ok) => { let r = ""; const s = net.connect(hub.port, "127.0.0.1", () => s.write(`GET ${chemin} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: abc\r\n\r\n`)); s.on("data", (d) => { r += d; if (/salut/.test(r)) s.destroy(); }); s.on("close", () => ok(r)); s.on("error", () => ok(r)); setTimeout(() => { r += "[toujours ouvert]"; s.destroy(); }, 1500); });
+  try {
+    const non = await brut("/g/faux/ws-non"); assert.match(non, /^HTTP\/1.1 502/); assert.match(non, /Connection: close/); assert.doesNotMatch(non, /toujours/); const oui = await brut("/g/faux/ws-oui"); assert.match(oui, /^HTTP\/1.1 101/); assert.match(oui, /salut/); assert.doesNotMatch(oui, /cookie/i);
+    assert.equal((await fetch(`${base}/g/faux/zero`)).status, 502); const t = await fetch(`${base}/g/faux/trailer`); assert.deepEqual([t.status, t.headers.get("www-authenticate"), t.headers.get("nel")], [200, null, null]);
+    const debut = performance.now(); await (await fetch(`${base}/g/faux/`, { headers: { accept: "text/html" } })).text(); assert.ok(performance.now() - debut < 1500, "la page est réécrite vite"); assert.equal((await fetch(`${base}/g/faux/`, { headers: { origin: "https://ailleurs.example" } })).status, 403);
+  } finally { faux.url = avant; tordu.close(); for (const x of prises) x.destroy(); }
+  await fetch(`${base}/g/faux/`, { headers: { "x-forwarded-for": "203.0.113.7", referer: `${base}/s/ABCD` } }); const h = vus.at(-1)!.headers; assert.match(String(h["x-forwarded-for"]), /^10\./); assert.equal(h.referer, undefined);
+  const de = (x: string) => adresse({ headers: { "x-forwarded-for": x }, socket: { remoteAddress: "172.18.0.1" } } as any); assert.deepEqual([de("1.1.1.1, 203.0.113.7"), de("1.1.1.1, 203.0.113.7, 192.168.1.4"), de(""), de("n'importe quoi"), de("192.168.1.9")], ["203.0.113.7", "203.0.113.7", "172.18.0.1", "172.18.0.1", "192.168.1.9"]);
 });
 
 test("relais : cadre isolé, page complétée, session jamais transmise", async () => {

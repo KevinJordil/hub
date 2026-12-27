@@ -35,13 +35,17 @@ new WebSocketServer({ server: http, maxPayload: 2048 }).on("connection", (ws) =>
   let s = null, moi = null;
   ws.on("message", (brut) => {
     let m; try { m = JSON.parse(brut); } catch { return; }
-    if (m?.t === "entrer" && !s) {
+    // Rien que des textes et des nombres : le reste ne vient pas de la page du jeu.
+    if (!m || Object.values(m).some((v) => v && typeof v === "object")) return;
+    if (m.t === "entrer" && !s) {
       // hub.partie est le même pour tous : le premier arrivé ouvre la salle.
-      const nom = String(m.salle ?? "").slice(0, 60), id = String(m.id ?? "").slice(0, 40);
-      if (!nom || !id) return;
+      const nom = String(m.salle ?? "").slice(0, 60), id = String(m.id ?? "").slice(0, 40), cle = String(m.cle ?? "").slice(0, 60);
+      if (!nom || !id || !cle || (!salles.has(nom) && salles.size >= 200)) return;
       if (!salles.has(nom)) salles.set(nom, { nom, joueurs: new Map(), attendus: Math.min(16, Number(m.attendus) || 1), manches: Math.min(9, Number(m.manches) || 3), manche: 0, phase: "attente", cible: 0, depart: 0 });
       s = salles.get(nom);
-      moi = s.joueurs.get(id) ?? { id, nom: String(m.nom ?? "Joueur").slice(0, 16), couleur: /^#[0-9a-f]{6}$/i.test(m.couleur) ? m.couleur : "#888888", points: 0, ecart: null };
+      // Tout le salon connaît hub.moi.id : c'est la clé, connue de lui seul, qui rend sa place à quelqu'un.
+      if (s.joueurs.has(id) && s.joueurs.get(id).cle !== cle) { s = null; return ws.close(); }
+      moi = s.joueurs.get(id) ?? { id, cle, nom: String(m.nom ?? "Joueur").slice(0, 16), couleur: /^#[0-9a-f]{6}$/i.test(m.couleur) ? m.couleur : "#888888", points: 0, ecart: null };
       moi.ws = ws; s.joueurs.set(id, moi); clearTimeout(s.menage);
       if (s.phase === "attente" && !s.minuteur) s.minuteur = setTimeout(() => manche(s), 10_000); // on n'attend pas les absents indéfiniment
       if (s.phase === "attente" && s.joueurs.size >= s.attendus) { clearTimeout(s.minuteur); manche(s); } else etat(s);

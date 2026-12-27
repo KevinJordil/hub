@@ -2,22 +2,24 @@
   "nom": "Pile à l'heure",
   "description": "Appuie quand tu penses que le temps est écoulé, sans chrono. Le plus proche gagne la manche.",
   "couleur": "#7a5cff",
-  "duree": "1 min",
-  "joueurs": {
-    "min": 1,
-    "max": 16
-  },
-  "options": [
-    {
-      "id": "manches",
-      "nom": "Manches",
-      "defaut": "3",
-      "choix": [
-        "1",
-        "3",
-        "5"
-      ]
-    }
+  "duree": { "min": 1, "max": 2 },
+  "joueurs": { "min": 1, "max": 16, "ideal": { "min": 3, "max": 10 } },
+  "niveau": "facile",
+  "genres": ["adresse", "ambiance"],
+  "camps": "chacun",
+  "ecran": "chacun",
+  "telephone": true,
+  "enCours": true,
+  "but": "Tombe le plus près possible du temps demandé.",
+  "regles": [
+    "Un temps s'affiche, par exemple 7 secondes. Compte dans ta tête.",
+    "Appuie quand tu penses qu'il est écoulé.",
+    "Plus tu es près, plus tu gagnes de points."
   ],
-  "enCours": true
+  "commandes": [
+    { "action": "Appuyer", "ordinateur": "Espace", "telephone": "Le gros bouton" }
+  ],
+  "options": [
+    { "id": "manches", "nom": "Manches", "defaut": "3", "choix": ["1", "3", "5"] }
+  ]
 }

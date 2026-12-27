@@ -6,10 +6,12 @@ const hub = window.hub ?? { partie: Math.random().toString(36), moi: { id: "moi"
 // Toujours une adresse relative : le jeu est servi dans un sous-dossier du hub.
 const adresse = new URL("ws", location.href);
 adresse.protocol = adresse.protocol.replace("http", "ws");
+// Une clé au hasard, gardée par le hub le temps de la partie : on retrouve sa place après un plantage.
+const cle = (sessionStorage.cle ??= crypto.getRandomValues(new Uint32Array(4)).join("-"));
 let ws;
 function connecter() {
   ws = new WebSocket(adresse);
-  ws.onopen = () => dire({ t: "entrer", salle: hub.partie, attendus: hub.joueurs.length, manches: hub.options.manches, ...hub.moi });
+  ws.onopen = () => dire({ t: "entrer", salle: hub.partie, attendus: hub.joueurs.length, manches: hub.options.manches, cle, ...hub.moi });
   ws.onmessage = (e) => afficher(JSON.parse(e.data));
   ws.onclose = () => setTimeout(connecter, 1000);
 }

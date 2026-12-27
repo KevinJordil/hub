@@ -30,7 +30,7 @@
   <header class="haut"><p id="qui" class="qui"></p><button id="inviter">Inviter <b data-code></b></button><button data-menu class="tetes"><span id="tetes" aria-hidden="true"></span>Menu</button></header>
   <section id="texte" class="texte" aria-live="polite"></section>
   <section id="rayon" class="rayon-jeux" aria-label="Les jeux">
-    <div class="onglets" role="group" aria-label="Sorte de jeux"><button data-onglet="chacun" aria-pressed="true">Chacun son écran</button><button data-onglet="commun" aria-pressed="false">Un seul écran</button></div>
+    <div class="onglets" role="group" aria-label="Sorte de jeux"><button data-onglet="chacun" aria-pressed="true">Chacun son écran</button><button data-onglet="commun" aria-pressed="false">Un seul écran</button><label class="tri">Trier <select id="tri"></select></label></div>
     <div id="jeux" class="jeux-choix"></div>
   </section>
   <section id="bande" class="bande" aria-label="Les gens du salon"></section>
@@ -60,6 +60,7 @@
     <button id="partir" class="danger">Quitter le salon</button>
   </section>
 </dialog>
+<dialog id="fiche" class="fiche"></dialog>
 <dialog id="ver" class="carte"></dialog>
 <dialog id="invitation" class="carte"></dialog>
 <dialog id="admin" class="carte large"></dialog>

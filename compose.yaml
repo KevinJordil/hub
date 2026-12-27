@@ -5,6 +5,7 @@ services:
     build: { context: ., target: hub }
     image: hub
     restart: unless-stopped
+    logging: { options: { max-size: 5m, max-file: "3" } }
     labels: { hub.role: hub }
     ports: ["${ADRESSE:-127.0.0.1}:${PORT:-8080}:8080"]
     environment:
@@ -16,6 +17,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 512m
+    pids_limit: 200
     depends_on: [atelier]
 
   # Le seul à parler à Docker. Aucun port : seul le hub peut le joindre.
@@ -23,6 +25,7 @@ services:
     build: { context: ., target: atelier }
     image: hub-atelier
     restart: unless-stopped
+    logging: { options: { max-size: 5m, max-file: "3" } }
     environment:
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     volumes: ["/var/run/docker.sock:/var/run/docker.sock", "atelier:/atelier", "jeux:/jeux", "cle:/cle", ".:/depot"]

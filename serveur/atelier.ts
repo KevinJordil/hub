@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 export type EtatJeu = {
   slug: string; git: string; branche: string; sous: string; etat: "attente" | "travail" | "marche" | "erreur"; etape: string; erreur: string | null;
   version: { commit: string; sujet: string; date: string } | null; dispo: string | null; bascules: number; journal: string[];
+  /** Ce que l'atelier a remarqué, pour la sécurité (atelier/controle.ts). */
+  conseils: string[];
 };
 
 /** Le hub lui-même : sa version, et s'il y en a une plus récente sur main. */

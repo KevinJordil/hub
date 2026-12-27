@@ -8,6 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { EtatHub, EtatJeu } from "../serveur/atelier.ts";
 import { lireAdresse } from "./adresse.ts";
+import { controler, controlerImage } from "./controle.ts";
 
 const env = process.env, ICI = env.ATELIER_DOSSIER ?? "/atelier", JEUX = env.JEUX ?? "/jeux", RACINE = join(import.meta.dirname, "..");
 const FICHIER = join(ICI, "etat.json"), PREFIXE = "hub-jeu-";
@@ -24,7 +25,7 @@ writeFileSync(env.CLE_ATELIER ?? "/cle/atelier", cle, { mode: 0o644 });
 
 const jeux = new Map<string, EtatJeu>();
 const premier = !existsSync(FICHIER);
-if (!premier) for (const j of JSON.parse(readFileSync(FICHIER, "utf8")) as EtatJeu[]) jeux.set(j.slug, { branche: "", sous: "", ...j, etat: j.etat === "travail" || j.etat === "attente" ? (j.version ? "marche" : "erreur") : j.etat, etape: "", erreur: j.version ? j.erreur : (j.erreur ?? "Interrompu. Relance la mise à jour."), journal: [] });
+if (!premier) for (const j of JSON.parse(readFileSync(FICHIER, "utf8")) as EtatJeu[]) jeux.set(j.slug, { branche: "", sous: "", conseils: [], ...j, etat: j.etat === "travail" || j.etat === "attente" ? (j.version ? "marche" : "erreur") : j.etat, etape: "", erreur: j.version ? j.erreur : (j.erreur ?? "Interrompu. Relance la mise à jour."), journal: [] });
 const garder = async () => { await writeFile(FICHIER + ".neuf", JSON.stringify([...jeux.values()].map((j) => ({ ...j, journal: [] })))); await rename(FICHIER + ".neuf", FICHIER); };
 
 function lancer(commande: string, args: string[], { minutes = 1, journal = null as string[] | null, dossier = undefined as string | undefined, qui = {} as { uid?: number; gid?: number }, acces = commande === "git" && !!jeton } = {}): Promise<string> {
@@ -44,12 +45,11 @@ function lancer(commande: string, args: string[], { minutes = 1, journal = null 
 const docker = (...args: string[]) => lancer("docker", args);
 const sansBruit = (p: Promise<unknown>) => p.then(() => true, () => false);
 
-/** La fiche vient du dossier hub/ du dépôt ; sinon du catalogue ; sinon on se contente du nom. Un lien symbolique ne passe pas. */
-async function prendreFiche(slug: string, source: string, git: string) {
+/** La fiche vient du dossier hub/ du dépôt ; sinon on se contente du nom. Un lien symbolique ne passe pas. */
+async function prendreFiche(slug: string, source: string) {
   const cible = join(JEUX, `.${slug}.neuf`); await rm(cible, { recursive: true, force: true }); await mkdir(cible, { recursive: true });
-  const catalogue = sources[slug] === git ? join(RACINE, "catalogue", slug) : null;
-  const dossier = existsSync(join(source, "hub", "jeu.json")) ? join(source, "hub") : catalogue && existsSync(catalogue) ? catalogue : null;
-  if (dossier) for (const f of await readdir(dossier)) {
+  const dossier = join(source, "hub");
+  if (existsSync(join(dossier, "jeu.json"))) for (const f of await readdir(dossier)) {
     if (!/^(jeu\.json|pont\.js|vignette\.(webp|png|jpg|svg))$/.test(f)) continue;
     const s = await lstat(join(dossier, f)); if (s.isFile() && s.size < 3e6) await copyFile(join(dossier, f), join(cible, f));
   }
@@ -68,10 +68,12 @@ async function brancherHub(slug: string) {
   const reseaux = Object.keys(JSON.parse(await docker("inspect", "-f", "{{json .NetworkSettings.Networks}}", hub)));
   if (!reseaux.includes(reseau)) await docker("network", "connect", reseau, hub);
 }
+/** Une image peut porter ses propres étiquettes : sans ça, un jeu se ferait passer pour le hub. */
+const MASQUE = ["hub.role=jeu", "com.docker.compose.project=hub-jeux", "com.docker.compose.service=jeu"].flatMap((x) => ["--label", x]);
 /** Ce que le jeu a le droit de faire : rien d'autre que répondre au hub. Pas d'Internet, pas de réseau local, pas de disque. */
 function droits(slug: string, f: Fiche, souple: boolean) {
-  const memoire = /^\d{2,4}m$/.test(f.memoire ?? "") ? f.memoire! : "512m", variables = Object.entries(f.env ?? {}).filter(([k, v]) => /^[A-Z][A-Z0-9_]{0,40}$/.test(k) && String(v).length < 500);
-  return ["--restart", "unless-stopped", "--network", PREFIXE + slug, "--label", `hub.jeu=${slug}`, "--memory", memoire, "--memory-swap", memoire, "--cpus", "2", "--pids-limit", "256", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--log-opt", "max-size=5m", "--log-opt", "max-file=2", "--tmpfs", "/tmp:size=64m",
+  const memoire = /^\d{2,4}m$/.test(f.memoire ?? "") ? `${Math.min(parseInt(f.memoire!), 1024)}m` : "512m", variables = Object.entries(f.env ?? {}).filter(([k, v]) => /^[A-Z][A-Z0-9_]{0,40}$/.test(k) && String(v).length < 500);
+  return ["--restart", "unless-stopped", "--network", PREFIXE + slug, "--label", `hub.jeu=${slug}`, ...MASQUE, "--memory", memoire, "--memory-swap", memoire, "--cpus", "2", "--pids-limit", "256", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--log-opt", "max-size=5m", "--log-opt", "max-file=2", "--tmpfs", "/tmp:size=64m",
     ...(souple ? ["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "NET_BIND_SERVICE"].flatMap((c) => ["--cap-add", c]) : ["--read-only"]),
     ...(f.donnees === true ? ["-v", `hub-donnees-${slug}:/data`] : []),
     "-e", `PORT=${portDe(f)}`, "-e", "HOST=0.0.0.0", ...variables.flatMap(([k, v]) => ["-e", `${k}=${v}`])];
@@ -100,35 +102,41 @@ async function installer(j: EtatJeu) {
     await lancer("git", ["-c", "core.symlinks=false", "clone", "--depth", "1", "--single-branch", ...(j.branche ? ["--branch", j.branche] : []), "--", j.git, depot], { minutes: 10, journal: j.journal });
     const [commit, sujet, date] = (await lancer("git", ["log", "-1", "--format=%H%x00%s%x00%cI"], { dossier: depot })).split("\0"), version = { commit, sujet: sujet.slice(0, 160), date };
     if (!existsSync(join(source, "Dockerfile"))) throw new Error(j.sous ? `Il n'y a pas de Dockerfile dans ${j.sous}.` : "Il n'y a pas de Dockerfile à la racine du dépôt.");
-    const { fiche, poser } = await prendreFiche(slug, source, j.git), port = portDe(fiche);
+    const { fiche, poser } = await prendreFiche(slug, source), port = portDe(fiche);
+    const { refus, conseils } = controler(source); if (refus.length) throw new Error(`Refusé, par sécurité : ${refus.join(" ; ")}.`);
     etape("Construction");
-    await lancer("docker", ["build", "--pull", "--label", `hub.jeu=${slug}`, "-t", image, source], { minutes: 25, journal: j.journal });
+    // Chaque jeu a son propre cache, et la syntaxe officielle : il ne touche pas à ce que les autres construisent.
+    await lancer("docker", ["build", "--pull", "--build-arg", `BUILDKIT_CACHE_MOUNT_NS=${slug}`, "--build-arg", "BUILDKIT_SYNTAX=docker/dockerfile:1", "--label", `hub.jeu=${slug}`, "-t", image, source], { minutes: 25, journal: j.journal });
+    conseils.push(...controlerImage(JSON.parse(await docker("image", "inspect", "-f", "{{json .Config}}", image))));
     etape("Essai de la nouvelle version");
-    await sansBruit(docker("network", "create", "--internal", "--label", `hub.jeu=${slug}`, nom)); await brancherHub(slug);
+    // « isolated » : le jeu ne peut même pas joindre la machine elle-même. Docker avant la version 28 ne connaît pas.
+    const reseau = ["network", "create", "--internal", "--label", `hub.jeu=${slug}`];
+    if (!(await sansBruit(docker("network", "inspect", nom))) && !(await sansBruit(docker(...reseau, "-o", "com.docker.network.bridge.gateway_mode_ipv4=isolated", nom)))) await docker(...reseau, nom);
+    await brancherHub(slug);
     // Au plus strict d'abord ; certaines images (nginx…) ont besoin d'écrire chez elles au démarrage.
     let debout = false, dit = "";
     for (const souple of [false, true]) {
-      await sansBruit(docker("rm", "-f", neuf));
+      await sansBruit(docker("rm", "-f", "-v", neuf));
       await docker("run", "-d", "--name", neuf, ...droits(slug, fiche, souple), image);
-      if ((debout = await repond(neuf, port))) break;
+      if ((debout = await repond(neuf, port))) { if (souple) conseils.push("il ne démarre pas avec les protections au maximum (disque en lecture seule, sans droits spéciaux)"); break; }
       dit = await dernieresLignes(neuf);
     }
     if (!debout) throw new Error(`La nouvelle version ne répond pas sur le port ${port}.${dit && ` Ce qu'elle a dit :\n${dit}`}`);
     etape("Remplacement");
     await docker("network", "disconnect", nom, neuf); await docker("network", "connect", "--alias", `jeu-${slug}`, nom, neuf);
-    await sansBruit(docker("rm", "-f", nom)); await docker("rename", neuf, nom); await docker("tag", image, `${nom}:actuel`); await sansBruit(docker("rmi", image));
+    await sansBruit(docker("rm", "-f", "-v", nom)); await docker("rename", neuf, nom); await docker("tag", image, `${nom}:actuel`); await sansBruit(docker("rmi", image));
     await poser(); await rm(depot, { recursive: true, force: true });
     await sansBruit(docker("image", "prune", "-f", "--filter", `label=hub.jeu=${slug}`));
-    Object.assign(j, { etat: "marche", etape: "", version, dispo: null, bascules: j.bascules + 1 });
+    Object.assign(j, { etat: "marche", etape: "", version, dispo: null, bascules: j.bascules + 1, conseils });
   } catch (e) {
-    await sansBruit(docker("rm", "-f", neuf)); await rm(join(JEUX, `.${slug}.neuf`), { recursive: true, force: true });
+    await sansBruit(docker("rm", "-f", "-v", neuf)); await rm(join(JEUX, `.${slug}.neuf`), { recursive: true, force: true });
     Object.assign(j, { etat: "erreur", etape: "", erreur: (e as Error).message });
   }
   await garder();
 }
 async function retirer(slug: string) {
   await rm(join(JEUX, slug), { recursive: true, force: true });
-  await sansBruit(docker("rm", "-f", PREFIXE + slug));
+  await sansBruit(docker("rm", "-f", "-v", PREFIXE + slug));
   const hub = await leHub(); if (hub) await sansBruit(docker("network", "disconnect", PREFIXE + slug, hub));
   await sansBruit(docker("network", "rm", PREFIXE + slug)); await sansBruit(docker("rmi", `${PREFIXE + slug}:actuel`));
   jeux.delete(slug); await garder();
@@ -138,7 +146,7 @@ async function retirer(slug: string) {
 let file: Promise<unknown> = Promise.resolve();
 const enFile = (f: () => Promise<unknown>) => { file = file.then(f).catch((e) => console.error(e)); };
 function mettreEnFile(j: EtatJeu) { Object.assign(j, { etat: "attente", etape: "En attente", erreur: null }); jeux.set(j.slug, j); enFile(() => (jeux.has(j.slug) ? installer(j) : Promise.resolve())); }
-const nouveau = (slug: string, git: string, branche = "", sous = ""): EtatJeu => ({ slug, git, branche, sous, etat: "attente", etape: "", erreur: null, version: null, dispo: null, bascules: 0, journal: [] });
+const nouveau = (slug: string, git: string, branche = "", sous = ""): EtatJeu => ({ slug, git, branche, sous, etat: "attente", etape: "", erreur: null, version: null, dispo: null, bascules: 0, journal: [], conseils: [] });
 
 async function verifier(j: EtatJeu) {
   if (!j.version) return;
@@ -200,7 +208,7 @@ async function majHub() {
 
 const actions: Record<string, (m: any) => unknown> = {
   ajouter(m) {
-    const { git, slug, branche, sous } = lireAdresse(m.url), deja = jeux.get(slug);
+    const { git, slug, branche, sous } = lireAdresse(m.url), deja = jeux.get(slug); if (slug.endsWith("-neuf")) throw new Error("Le nom d'un jeu ne peut pas finir par « neuf ».");
     if (deja && (deja.git !== git || deja.sous !== sous)) throw new Error(`Un autre jeu s'appelle déjà « ${slug} ».`);
     if (deja && (deja.etat === "travail" || deja.etat === "attente")) throw new Error("Ce jeu est déjà en cours d'installation.");
     mettreEnFile(deja ? Object.assign(deja, { branche }) : nouveau(slug, git, branche, sous)); return { slug };

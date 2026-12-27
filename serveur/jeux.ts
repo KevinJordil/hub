@@ -3,21 +3,42 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 export type Option = { id: string; nom: string; choix: { valeur: string; nom: string }[]; defaut: string };
+export type Entre = { min: number; max: number };
+export const GENRES = ["course", "adresse", "combat", "stratégie", "réflexion", "ambiance", "sport", "aventure", "cartes", "quiz"], NIVEAUX = ["facile", "moyen", "exigeant"], CAMPS = ["chacun", "equipes", "ensemble"];
 export type Jeu = {
-  slug: string; url: string; enLigne: boolean; nom: string; description: string; couleur: string; duree: string;
-  min: number; max: number; options: Option[]; pont: boolean; vignette: string | null;
+  slug: string; url: string; enLigne: boolean; nom: string; description: string; couleur: string;
+  /** En minutes. */
+  duree: Entre | null;
+  min: number; max: number; ideal: Entre | null;
+  /** L'ordinateur peut compléter avec des robots. */
+  robots: boolean;
+  niveau: string; genres: string[]; camps: string;
+  /** Comment on gagne, en une phrase ; les règles ; ce que fait chaque touche. */
+  but: string; regles: string[]; commandes: { action: string; ordinateur: string; telephone: string }[];
+  /** Ce qui manque dans la fiche, dit à l'admin et à celui qui fait le jeu. */
+  manque: string[];
+  options: Option[]; pont: boolean; vignette: string | null;
   /** On peut entrer quand la partie a commencé. */
   enCours: boolean;
   /** « chacun » : chacun joue sur son écran. « commun » : le jeu est sur le grand écran, les téléphones sont les manettes. */
   ecran: "chacun" | "commun";
   /** Se joue bien sur un téléphone. */
   telephone: boolean;
+  /** Sur un téléphone, il faut le coucher. */
+  paysage: boolean;
 };
 
 export const SLUG = /^[a-z0-9][a-z0-9-]{0,30}$/;
 const VIGNETTE = /^vignette\.(webp|png|jpg|svg)$/;
 const texte = (v: unknown, n: number, sinon = "") => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "") || sinon;
 const entier = (v: unknown, sinon: number) => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 64 ? (v as number) : sinon);
+
+/** Des minutes : { "min": 5, "max": 10 }, ou 5, ou « 5 à 10 min » comme avant. */
+function minutes(v: any): Entre | null {
+  const [a, b = a] = typeof v === "number" ? [v] : typeof v === "string" ? (v.match(/\d+/g) ?? []).map(Number) : [v?.min ?? v?.max, v?.max ?? v?.min];
+  return Number.isInteger(a) && Number.isInteger(b) && a >= 1 && b >= a && b <= 600 ? { min: a, max: b } : null;
+}
+const parmi = (v: unknown, l: string[], sinon = "") => (typeof v === "string" && l.includes(v.trim().toLowerCase()) ? v.trim().toLowerCase() : sinon);
 
 /** La fiche est écrite par quelqu'un d'autre : on ne garde que ce qui a du sens. */
 export function lireFiche(slug: string, f: any, fichiers: string[] = []): Omit<Jeu, "enLigne"> {
@@ -27,13 +48,20 @@ export function lireFiche(slug: string, f: any, fichiers: string[] = []): Omit<J
     if (!id || !choix.length) return [];
     return [{ id, nom: texte(o.nom, 40, id), choix, defaut: choix.find((c: any) => c.valeur === String(o.defaut))?.valeur ?? choix[0].valeur }];
   });
-  const min = entier(f?.joueurs?.min, 1), port = Number.isInteger(f?.port) ? f.port : 8080;
+  const regles = (Array.isArray(f?.regles) ? f.regles : []).map((r: unknown) => texte(r, 200)).filter(Boolean).slice(0, 8);
+  const commandes = (Array.isArray(f?.commandes) ? f.commandes : []).map((c: any) => ({ action: texte(c?.action, 60), ordinateur: texte(c?.ordinateur, 40), telephone: texte(c?.telephone, 60) })).filter((c: any) => c.action && (c.ordinateur || c.telephone)).slice(0, 12);
+  const voulus: unknown[] = Array.isArray(f?.genres) ? f.genres : [], genres = [...new Set(voulus.map((g) => parmi(g, GENRES)).filter(Boolean))].slice(0, 3);
+  const duree = minutes(f?.duree), niveau = parmi(f?.niveau, NIVEAUX), but = texte(f?.but, 160), vignette = fichiers.find((x) => VIGNETTE.test(x)) ?? null;
+  const manque = Object.entries({ "la description": texte(f?.description, 240), "le nombre de joueurs": f?.joueurs?.max, "la durée": duree, "le niveau": niveau, "les genres": genres.length, "le but": but, "les règles": regles.length, "les commandes": commandes.length, "l'image": vignette }).filter(([, v]) => !v).map(([k]) => k);
+  for (const g of voulus) if (!parmi(g, GENRES)) manque.push(`un genre connu (« ${texte(String(g), 20)} » ne l'est pas)`);
+  const min = entier(f?.joueurs?.min, 1), max = Math.max(min, entier(f?.joueurs?.max, 16)), port = Number.isInteger(f?.port) && f.port > 0 && f.port < 65536 ? f.port : 8080;
   return {
-    slug, url: `http://jeu-${slug}:${port}`, min, max: Math.max(min, entier(f?.joueurs?.max, 16)), options,
-    nom: texte(f?.nom, 40, slug), description: texte(f?.description, 240), duree: texte(f?.duree, 20),
+    slug, url: `http://jeu-${slug}:${port}`, min, max, options, duree, niveau, genres, but, regles, commandes, manque, vignette,
+    ideal: ((i) => (i && i.min >= min && i.max <= max ? i : null))(minutes(f?.joueurs?.ideal)), robots: f?.joueurs?.robots === true, camps: parmi(f?.camps, CAMPS, "chacun"),
+    nom: texte(f?.nom, 40, slug), description: texte(f?.description, 240),
     couleur: /^#[0-9a-f]{6}$/i.test(f?.couleur) ? f.couleur : "#5b6cff",
-    enCours: f?.enCours !== false, ecran: f?.ecran === "commun" ? "commun" : "chacun", telephone: f?.ecran === "commun" || f?.telephone === true,
-    pont: fichiers.includes("pont.js"), vignette: fichiers.find((x) => VIGNETTE.test(x)) ?? null,
+    enCours: f?.enCours !== false, ecran: f?.ecran === "commun" ? "commun" : "chacun", telephone: f?.ecran === "commun" || f?.telephone === true || f?.telephone === "paysage", paysage: f?.telephone === "paysage",
+    pont: fichiers.includes("pont.js"),
   };
 }
 

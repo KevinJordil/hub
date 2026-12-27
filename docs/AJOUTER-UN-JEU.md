@@ -5,33 +5,86 @@ Il faut deux choses dans ton dépôt : **un `Dockerfile`** et **un dossier `hub/
 ```
 mon-jeu/
   Dockerfile
+  package-lock.json (ou l'équivalent dans ton langage)
   hub/
-    jeu.json        le nom, la description, les réglages        (obligatoire)
-    vignette.webp   l'image du jeu, en grand, 1280 × 800           (conseillé)
-    pont.js         le lien entre ton jeu et le salon           (si ton jeu a déjà ses salons)
+    jeu.json        la fiche : joueurs, durée, règles, touches…   (obligatoire)
+    vignette.webp   l'image du jeu, en grand, 1280 × 800          (conseillé)
+    pont.js         le lien entre ton jeu et le salon             (si ton jeu a déjà ses salons)
   …ton jeu
 ```
 
-Le plus rapide : partir de [`modele/`](../modele), un petit jeu complet.
+Le plus rapide : partir de [`modele/`](../modele), un petit jeu complet qui respecte tout ce qui suit.
 
-## 1. Le Dockerfile
+## 1. Les règles pour être accepté
+
+**Ton jeu tient dans son dépôt.**
+
+1. Images, sons, polices et bibliothèques sont dans le dépôt. Rien n'est chargé ailleurs, rien n'est envoyé ailleurs : c'est bloqué.
+2. Pas de mot de passe, de clé ni de fichier `.env` dans le dépôt, le `Dockerfile` ou `jeu.json`.
+3. Les paquets ont une version fixe : `package-lock.json` et `npm ci`, et une image de départ avec sa version (`node:24-alpine`, pas `node` ni `latest`).
+
+**Ton conteneur demande le minimum.**
+
+4. Il ne tourne pas en « root » : finis le `Dockerfile` par `USER node`, ou un autre nom.
+5. Il écoute sur un port au-dessus de 1024, et n'écrit que dans `/tmp` (ou `/data` avec `"donnees": true`).
+6. Pas d'étiquettes `hub.` ou `com.docker.`, ni d'accès spécial au réseau ou au système pendant la construction : le jeu est refusé.
+
+**Ton serveur ne fait confiance à personne.**
+
+7. C'est lui qui décide des coups et des scores. Un message de travers est ignoré, il n'arrête pas le jeu : taille limitée (16 Ko suffisent souvent), textes raccourcis, nombre de salles limité, salles vides fermées.
+8. `hub.moi.id` est connu de tout le salon. Il ne suffit pas pour rendre sa place à quelqu'un : voir la clé [plus bas](#un-jeu-neuf).
+
+**Ta page reste un jeu.**
+
+9. Elle ne demande jamais de mot de passe, d'adresse mail ou de paiement, et n'imite pas les écrans du hub.
+10. Un nom de joueur s'affiche avec `textContent`, jamais avec `innerHTML`.
+11. Pas de cookies ni de fenêtres du navigateur (`alert`, `confirm`, `prompt`). `sessionStorage` reste sous 60 Ko et `localStorage` sous 300 Ko, sans écrire à chaque image.
+
+Une partie est vérifiée automatiquement : à l'essai chez toi (étape 6), puis à l'installation, où l'admin voit ce qui reste à corriger.
+
+## 2. Le Dockerfile
 
 - Il est à la racine du dépôt.
 - Le jeu écoute en HTTP et WebSocket sur le port donné par `PORT` (8080), sur toutes les adresses (`0.0.0.0`, pas `127.0.0.1`).
 - `GET /` renvoie la page du jeu.
+- Une fois lancé, il n'a pas Internet : tout ce dont il a besoin est dans l'image.
 
-Le conteneur est enfermé : pas d'Internet, et rien à écrire ailleurs que dans `/tmp`. Tout ce dont le jeu a besoin est donc dans l'image.
+```dockerfile
+FROM node:24-alpine
+WORKDIR /jeu
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY . .
+USER node
+CMD ["node", "serveur.js"]
+```
 
-## 2. `hub/jeu.json`
+## 3. La fiche : `hub/jeu.json`
+
+C'est le seul endroit où le hub va chercher ce qu'il montre du jeu : sa fiche, les filtres, le tri, et les conseils du genre « il faut être au moins deux ». Mets les vraies valeurs, pas les plus flatteuses.
 
 ```json
 {
   "nom": "Mon jeu",
   "description": "Une phrase ou deux : ce qu'on fait, et comment on gagne.",
   "couleur": "#e4572e",
-  "duree": "10 min",
-  "joueurs": { "min": 1, "max": 8 },
+  "duree": { "min": 5, "max": 10 },
+  "joueurs": { "min": 2, "max": 8, "ideal": { "min": 4, "max": 6 }, "robots": true },
+  "niveau": "facile",
+  "genres": ["course", "combat"],
+  "camps": "chacun",
+  "ecran": "chacun",
+  "telephone": true,
   "enCours": true,
+  "but": "Arrive le premier, ou sois le dernier en piste.",
+  "regles": [
+    "Une phrase par règle, avec des mots simples.",
+    "Commence par ce qu'il faut savoir pour ne pas perdre tout de suite."
+  ],
+  "commandes": [
+    { "action": "Tourner", "ordinateur": "← →", "telephone": "Glisser le doigt" },
+    { "action": "Sauter", "ordinateur": "Espace", "telephone": "Toucher" }
+  ],
   "options": [
     { "id": "carte", "nom": "Carte", "defaut": "foret", "choix": [
       { "valeur": "foret", "nom": "La forêt" },
@@ -41,13 +94,36 @@ Le conteneur est enfermé : pas d'Internet, et rien à écrire ailleurs que dans
 }
 ```
 
-- `enCours` : peut-on entrer quand la partie a commencé ?
-- `options` : les réglages que le maître du salon choisit avant la partie. Ton jeu les reçoit dans `hub.options`.
-- `ecran` : `"chacun"` (d'origine) si chacun joue sur son écran, `"commun"` si le jeu est sur la télé et que les téléphones servent de manettes. Voir [plus bas](#un-jeu-à-un-seul-écran).
-- `telephone: true` si ton jeu se joue bien au doigt. Sinon, le hub prévient ceux qui sont sur téléphone.
-- Au besoin : `port` (si ce n'est pas 8080), `memoire` (`"512m"` d'origine), `env` (des variables pour le conteneur), `donnees: true` (un dossier `/data` qui survit aux mises à jour).
+**Ce que voient les joueurs.** Remplis tout : ce qui manque est signalé à l'admin.
 
-## 3. Parler au salon
+| Champ | Ce qu'on y met |
+| --- | --- |
+| `nom` | 40 lettres au plus |
+| `description` | Ce qu'on fait et comment on gagne, 240 lettres au plus |
+| `couleur` | La couleur du jeu, `"#rrggbb"`. Tout l'écran la prend. |
+| `duree` | Une partie, en minutes : `{ "min": 5, "max": 10 }`, ou `10` |
+| `joueurs.min`, `joueurs.max` | Le minimum pour que ça démarre vraiment, robots non compris, et le maximum |
+| `joueurs.ideal` | À combien c'est le mieux : `{ "min": 4, "max": 6 }`. Le jeu passe devant quand le salon a cette taille. |
+| `joueurs.robots` | `true` si des robots peuvent compléter |
+| `niveau` | `"facile"` (on comprend tout de suite), `"moyen"` (une partie pour apprendre) ou `"exigeant"` (plusieurs) |
+| `genres` | Un à trois : `course`, `adresse`, `combat`, `stratégie`, `réflexion`, `ambiance`, `sport`, `aventure`, `cartes`, `quiz` |
+| `camps` | `"chacun"` pour soi (d'origine), `"equipes"`, ou `"ensemble"` contre le jeu |
+| `but` | Comment on gagne, en une phrase, 160 lettres au plus |
+| `regles` | Huit phrases au plus, de 200 lettres |
+| `commandes` | Douze au plus : `action`, puis `ordinateur`, `telephone`, ou les deux |
+
+**Comment le jeu se joue.**
+
+| Champ | Ce qu'on y met |
+| --- | --- |
+| `ecran` | `"chacun"` (d'origine) : chacun joue sur son écran. `"commun"` : le jeu est sur la télé, les téléphones servent de manettes. Voir [plus bas](#un-jeu-à-un-seul-écran). |
+| `telephone` | `true` si ça se joue bien au doigt, `"paysage"` s'il faut tourner le téléphone. Sinon, le hub prévient ceux qui sont sur téléphone. |
+| `enCours` | `false` si on ne peut pas entrer quand la partie a commencé |
+| `options` | Les réglages choisis avant la partie. Ton jeu les reçoit dans `hub.options`. |
+
+**Au besoin, pour le conteneur** : `port` (si ce n'est pas 8080), `memoire` (`"512m"` d'origine, `"1024m"` au plus), `env` (des variables, jamais de secret), `donnees: true` (un dossier `/data` qui survit aux mises à jour).
+
+## 4. Parler au salon
 
 Dans la page du jeu, le hub ajoute `window.hub`. **Pas de pseudo à demander, pas de code à partager** : le hub sait déjà qui joue ensemble.
 
@@ -63,16 +139,17 @@ Dans la page du jeu, le hub ajoute `window.hub`. **Pas de pseudo à demander, pa
 
 ### Un jeu neuf
 
-Le serveur range les joueurs par `hub.partie`, et reconnaît chacun à `hub.moi.id` :
+Le serveur range les joueurs par `hub.partie`. Tout le salon connaît `hub.moi.id` : pour rendre sa place à quelqu'un, demande aussi une clé au hasard, gardée dans `sessionStorage`.
 
 ```js
+const cle = (sessionStorage.cle ??= crypto.getRandomValues(new Uint32Array(4)).join("-"));
 const adresse = new URL("ws", location.href);           // relative : important
 adresse.protocol = adresse.protocol.replace("http", "ws");
 const ws = new WebSocket(adresse);
-ws.onopen = () => ws.send(JSON.stringify({ t: "entrer", salle: hub.partie, ...hub.moi }));
+ws.onopen = () => ws.send(JSON.stringify({ t: "entrer", salle: hub.partie, cle, ...hub.moi }));
 ```
 
-Si quelqu'un revient avec le même `id`, rends-lui sa place. C'est tout ce qu'il faut pour qu'un Alt+F4 ne soit pas grave.
+Si quelqu'un revient avec le même `id` et la même clé, rends-lui sa place. C'est tout ce qu'il faut pour qu'un Alt+F4 ne soit pas grave.
 
 ### Un jeu qui a déjà ses salons à code
 
@@ -96,7 +173,7 @@ if (window.hub) {
 }
 ```
 
-`ecouter` accepte aussi `ouvert(parler)` (la connexion est faite) et `envoye(m)` (ce que le jeu envoie). `parler(objet)` envoie un message au serveur du jeu. Des exemples qui tournent : [`catalogue/`](../catalogue).
+`ecouter` accepte aussi `ouvert(parler)` (la connexion est faite) et `envoye(m)` (ce que le jeu envoie). `parler(objet)` envoie un message au serveur du jeu.
 
 ### Un jeu à un seul écran
 
@@ -116,15 +193,11 @@ Le serveur du jeu réunit tout le monde avec `hub.partie`, comme d'habitude. C'e
 
 L'écran peut être rechargé en pleine partie : il doit pouvoir tout redessiner à partir de ce que dit le serveur. La partie ne se lance que si un grand écran est ouvert, et les téléphones sont prévenus s'il s'éteint.
 
-## 4. Ce qui change dans le cadre du hub
+## 5. Ce qui change dans le cadre du hub
 
-Ton jeu tourne dans un cadre isolé. `localStorage`, `sessionStorage` et les Workers marchent comme d'habitude. Trois choses à savoir :
+`localStorage`, `sessionStorage` et les Workers marchent comme d'habitude. Pour les adresses, préfère `assets/x.png` à `/assets/x.png` : le hub corrige les deuxièmes presque partout, mais les premières marchent toujours.
 
-- **Adresses** : préfère `assets/x.png` à `/assets/x.png`. Le hub corrige les deuxièmes dans le HTML, le CSS et les modules, mais les premières marchent toujours.
-- **Pas de cookies, et pas d'appel à d'autres sites.** Polices et bibliothèques vont dans ton dépôt.
-- `localStorage` est limité à 300 Ko par jeu.
-
-## 5. Essayer avant d'envoyer
+## 6. Essayer avant d'envoyer
 
 Ton jeu lancé de ton côté (disons sur le port 3000), depuis le dossier du hub :
 
@@ -133,16 +206,19 @@ npm install
 npm run essayer -- ../mon-jeu http://localhost:3000
 ```
 
-Ouvre `http://localhost:8080` et crée un salon. Pour le deuxième joueur, ouvre le lien du salon dans une fenêtre privée. Pour un jeu à un seul écran : « Inviter », puis « Afficher sur grand écran ». À vérifier :
+La commande dit ce qui manque dans ta fiche et ce qui ne respecte pas les règles. Puis ouvre `http://localhost:8080` et crée un salon. Pour le deuxième joueur, ouvre le lien du salon dans une fenêtre privée. Pour un jeu à un seul écran : « Menu », puis « Afficher sur une télé ». À vérifier :
 
+- [ ] « La fiche est complète », et rien à corriger
+- [ ] « Comment on joue ? » suffit à quelqu'un qui n'a jamais vu le jeu
 - [ ] À deux, on arrive ensemble dans la même partie
 - [ ] Je ferme l'onglet en pleine partie, je reviens : je retrouve ma place
-- [ ] « Rejouer » : tout le monde redit « Prêt », et une nouvelle partie démarre
+- [ ] « Recommencer » : tout le monde redit « Je suis prêt », et une nouvelle partie démarre
 - [ ] Quelqu'un entre en cours de partie (ou `enCours` est à `false`)
-- [ ] Jeu à un seul écran : je recharge le grand écran en pleine partie, le jeu revient
+- [ ] Jeu à un seul écran : je recharge la télé en pleine partie, le jeu revient
 - [ ] À la fin, le classement s'affiche en haut
+- [ ] Aucune erreur dans la console du navigateur (F12)
 - [ ] `docker build .` passe
 
-## 6. Mettre en ligne
+## 7. Mettre en ligne
 
 Envoie sur GitHub, puis donne l'adresse du dépôt à l'admin. Pour les mises à jour : tu envoies ta nouvelle version, l'admin voit « Une nouvelle version est disponible » et clique sur « Mettre à jour ».

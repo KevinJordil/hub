@@ -8,6 +8,8 @@ function ligneJeu(j) {
   const [classe, mot] = travaille ? ["neuf", `${j.etape || "En attente"}…`] : j.etat === "erreur" ? ["rate", j.version ? "La mise à jour a échoué, l'ancienne version tourne toujours" : "L'installation a échoué"] : j.dispo ? ["neuf", "Une nouvelle version est disponible"] : j.enLigne ? ["ok", "En marche, à jour"] : ["neuf", "Démarre…"];
   return `<li><div class="rangee"><h3>${e(j.slug)}</h3><span class="etat ${classe}">${e(mot)}</span></div>
     ${j.version ? `<p class="note">${e(j.version.sujet)}<br>${e(j.version.commit.slice(0, 7))}, ${e(quand(j.version.date))}</p>` : `<p class="note">${e(j.git)}</p>`}
+    ${j.version && j.manque.length ? `<p class="note">À compléter dans hub/jeu.json : ${e(j.manque.join(", "))}.</p>` : ""}
+    ${j.version && j.conseils?.length ? `<p class="note">Sécurité, à dire à l'auteur : ${e(j.conseils.join(" ; "))}.</p>` : ""}
     ${j.erreur ? `<pre>${e(j.erreur)}</pre>` : ""}${travaille && j.journal.length ? `<pre>${e(j.journal.slice(-8).join("\n"))}</pre>` : ""}
     <div class="rangee"><button class="${j.dispo || j.etat === "erreur" ? "fort" : ""}" data-jeu="maj" data-slug="${j.slug}" data-cle="maj-${j.slug}" ${travaille ? "disabled" : ""}>${j.version ? (j.dispo ? "Mettre à jour" : "Réinstaller") : "Réessayer"}</button>
     ${j.version ? `<button data-jeu="redemarrer" data-slug="${j.slug}" ${travaille ? "disabled" : ""}>Redémarrer</button>` : ""}<button class="danger" data-jeu="retirer" data-slug="${j.slug}" ${j.etat === "travail" ? "disabled" : ""}>Retirer</button>${j.joueurs ? `<span class="note">${j.joueurs} en train de jouer</span>` : ""}</div></li>`;
