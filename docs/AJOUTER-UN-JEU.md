@@ -197,7 +197,7 @@ L'écran peut être rechargé en pleine partie : il doit pouvoir tout redessiner
 
 ### Un jeu qui écoute la musique
 
-Un cadre isolé n'a pas le droit de capter un onglet : le hub le fait à sa place. Il faut `"son": true` dans la fiche, un clic du maître du salon, et Chrome ou Edge. Le navigateur demande quel onglet partager ; le jeu ne reçoit que le son, jamais l'image.
+Un cadre isolé n'a pas le droit de capter un onglet : le hub le fait à sa place. Il faut `"son": true` dans la fiche, un clic du maître du salon, et Chrome ou Edge. Le navigateur demande quel onglet partager ; le jeu ne reçoit que le son, jamais l'image. C'est toujours un onglet, jamais une fenêtre ni tout l'ordinateur, et une seule demande à la fois.
 
 ```js
 bouton.onclick = async () => {
@@ -208,7 +208,9 @@ bouton.onclick = async () => {
 };
 ```
 
-L'onglet partagé se tait chez le maître du salon : au jeu de rejouer le son, pour lui aussi. `hub.arreterSon()` arrête le partage ; quitter le jeu aussi.
+L'onglet partagé se tait chez le maître du salon : au jeu de rejouer le son, pour lui aussi. `hub.arreterSon()` arrête le partage ; quitter le jeu ou changer de maître du salon aussi : ton jeu reçoit alors `null`, et doit continuer sans planter.
+
+Si tu envoies la musique aux autres joueurs, compresse-la (`AudioEncoder`, en Opus) : brute, elle prend environ 3 Mbit/s par joueur. Ne l'enregistre pas.
 
 ## 5. Ce qui change dans le cadre du hub
 

@@ -323,6 +323,7 @@ function ouvrirCadre(p, session) {
 }
 function majCadre(p) {
   const t = etat.table, fini = !!t.bilan && (ecran || suisChef()); $("rejouer").hidden = !fini; $("retour").hidden = !fini || ecran; $("sans-ecran").hidden = p.role !== "manette" || etat.ecrans > 0;
+  if (son && !suisChef()) arreterSon();
   if (p.code && p.code !== cadre.code) { cadre.code = p.code; cadre.f.contentWindow?.postMessage({ hub: "code", code: p.code }, "*"); }
   if (t.bilan && t.bilan.cle !== cadre.bilan) { cadre.bilan = t.bilan.cle; $("manche").textContent = `${gagnants(t.bilan)}${suisChef() || ecran ? "" : ` ${nomChef()} choisit la suite.`}`; }
 }
@@ -343,26 +344,30 @@ addEventListener("message", (ev) => {
 
 // --- Le son d'un onglet, pour un jeu qui se joue sur la musique
 // Le navigateur refuse la capture dans un cadre isolé : c'est cette page qui la demande. Le jeu ne reçoit que des échantillons de son, jamais l'image.
-let son = null;
-function arreterSon() { if (!son) return; const s = son; son = null; for (const p of s.flux.getTracks()) p.stop(); void s.ctx?.close(); s.port.postMessage(null); }
+let son = null, demandeSon = null;
+function arreterSon() { if (demandeSon) demandeSon.annulee = true; if (!son) return; const s = son; son = null; for (const p of s.flux.getTracks()) p.stop(); void s.ctx?.close(); s.port.postMessage(null); }
 async function partagerSon(port) {
   const refuser = (erreur) => port.postMessage({ erreur }), pour = cadre;
   if (!jeuDe(pour.slug)?.son) return refuser("Ce jeu ne demande pas le son dans sa fiche.");
   if (ecran || !suisChef()) return refuser("Seul le maître du salon peut partager le son.");
   if (!navigator.mediaDevices?.getDisplayMedia) return refuser("Ce navigateur ne sait pas partager le son d'un onglet.");
-  arreterSon(); let flux;
+  if (demandeSon) return refuser("Une demande de partage est déjà ouverte.");
+  arreterSon(); const demande = (demandeSon = { annulee: false }); let flux;
+  // Un onglet, jamais tout l'ordinateur : le jeu entendrait aussi les appels et les notifications.
   // suppressLocalAudioPlayback : l'onglet partagé se tait chez l'hôte, le jeu rejoue le son à sa façon. restrictOwnAudio : le hub ne s'entend pas lui-même.
-  try { flux = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 1 }, audio: { suppressLocalAudioPlayback: true, restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false }, selfBrowserSurface: "exclude", systemAudio: "include" }); }
+  try { flux = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 1 }, audio: { suppressLocalAudioPlayback: true, restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false }, selfBrowserSurface: "exclude", systemAudio: "exclude", monitorTypeSurfaces: "exclude" }); }
   catch { return refuser("Le partage a été annulé."); }
+  finally { demandeSon = null; }
   const [piste] = flux.getAudioTracks(), couper = () => { for (const p of flux.getTracks()) p.stop(); };
-  if (!piste || cadre !== pour || son) { couper(); return refuser(piste ? "Le partage a été annulé." : "Pas de son : choisis un onglet, et coche le partage de l'audio."); }
+  if (flux.getVideoTracks()[0]?.getSettings().displaySurface !== "browser") { couper(); return refuser("Choisis un onglet, pas une fenêtre ni l'écran."); }
+  if (!piste || demande.annulee || cadre !== pour || !suisChef()) { couper(); return refuser(piste ? "Le partage a été annulé." : "Pas de son : choisis un onglet, et coche le partage de l'audio."); }
   const moi = (son = { flux, port, ctx: null }), surface = flux.getVideoTracks()[0]?.getSettings().displaySurface;
   try {
-    const ctx = (moi.ctx = new AudioContext({ sampleRate: 48000 })); await ctx.audioWorklet.addModule("/capteur.js"); if (son !== moi) return void ctx.close();
+    const ctx = (moi.ctx = new AudioContext({ sampleRate: 48000 })); await ctx.audioWorklet.addModule("/capteur.js"); if (son !== moi) return;
     const capteur = new AudioWorkletNode(ctx, "capteur"); capteur.port.onmessage = (e) => son === moi && port.postMessage(e.data, e.data.map((b) => b.buffer));
     port.postMessage({ frequence: ctx.sampleRate, surface }); ctx.createMediaStreamSource(new MediaStream([piste])).connect(capteur);
     for (const p of flux.getTracks()) p.onended = () => son === moi && arreterSon();
-  } catch { if (son === moi) son = null; couper(); refuser("Le son n'a pas pu être lu."); }
+  } catch { if (son !== moi) return; son = null; couper(); void moi.ctx?.close(); refuser("Le son n'a pas pu être lu."); }
 }
 /** Seul le maître du salon arrête le jeu, et il emmène tout le monde. « arreter » : on se prépare à rejouer ; « salle » : on choisit un autre jeu ; ou directement le jeu suivant. */
 async function sortirDuJeu(quoi, slug) {
