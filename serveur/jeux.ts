@@ -26,6 +26,8 @@ export type Jeu = {
   telephone: boolean;
   /** Sur un téléphone, il faut le coucher. */
   paysage: boolean;
+  /** Le jeu peut demander le son d'un onglet au maître du salon (hub.partagerSon). */
+  son: boolean;
 };
 
 export const SLUG = /^[a-z0-9][a-z0-9-]{0,30}$/;
@@ -60,7 +62,7 @@ export function lireFiche(slug: string, f: any, fichiers: string[] = []): Omit<J
     ideal: ((i) => (i && i.min >= min && i.max <= max ? i : null))(minutes(f?.joueurs?.ideal)), robots: f?.joueurs?.robots === true, camps: parmi(f?.camps, CAMPS, "chacun"),
     nom: texte(f?.nom, 40, slug), description: texte(f?.description, 240),
     couleur: /^#[0-9a-f]{6}$/i.test(f?.couleur) ? f.couleur : "#5b6cff",
-    enCours: f?.enCours !== false, ecran: f?.ecran === "commun" ? "commun" : "chacun", telephone: f?.ecran === "commun" || f?.telephone === true || f?.telephone === "paysage", paysage: f?.telephone === "paysage",
+    enCours: f?.enCours !== false, ecran: f?.ecran === "commun" ? "commun" : "chacun", telephone: f?.ecran === "commun" || f?.telephone === true || f?.telephone === "paysage", paysage: f?.telephone === "paysage", son: f?.son === true,
     pont: fichiers.includes("pont.js"),
   };
 }

@@ -201,6 +201,7 @@ test("fiche d'un jeu : on garde ce qui a du sens, on dit ce qui manque", async (
   assert.deepEqual([f.duree, f.min, f.max, f.ideal, f.robots, f.niveau, f.genres, f.camps, f.regles, f.commandes, f.telephone, f.paysage], [{ min: 5, max: 10 }, 2, 6, { min: 3, max: 5 }, true, "facile", ["course"], "equipes", ["un"], [{ action: "Sauter", ordinateur: "Espace", telephone: "" }], true, true]);
   assert.deepEqual(f.manque, ["un genre connu (« tricot » ne l'est pas)"]);
   assert.deepEqual([lireFiche("x", { duree: "5 à 10 min" }).duree, lireFiche("x", { duree: "bientôt" }).duree, lireFiche("x", { duree: 3 }).duree, lireFiche("x", { duree: { min: 9, max: 2 } }).duree], [{ min: 5, max: 10 }, null, { min: 3, max: 3 }, null]);
+  assert.deepEqual([f.son, lireFiche("x", { son: true }).son, lireFiche("x", { son: "oui" }).son], [false, true, false]);
   assert.equal(lireFiche("x", { joueurs: { min: 1, max: 4, ideal: { min: 2, max: 9 } } }).ideal, null); for (const n of [null, 3, [], { genres: 1, regles: {}, commandes: [null], duree: [], joueurs: 2 }]) assert.ok(lireFiche("x", n).manque.length > 5);
   const code = await salonNeuf(), a = await Ami.neuf("F1", code), j = a.etat.jeux.find((x: any) => x.slug === "faux"); assert.ok(!("manque" in j) && !("regles" in j) && !("url" in j)); assert.equal(a.etat.gens[0].tel, false);
   assert.deepEqual(await (await fetch(`${base}/api/jeu?slug=faux`)).json(), { regles: [], commandes: [] }); assert.equal((await fetch(`${base}/api/jeu?slug=__proto__`)).status, 404); a.tuer();

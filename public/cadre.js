@@ -128,6 +128,18 @@
     },
     /** Plus personne ne peut entrer dans cette partie (false : on peut de nouveau). */
     fermer(oui = true) { dire("fermee", { v: !!oui }); },
+    /**
+     * Le son d'un onglet du maître du salon. À appeler depuis un clic, avec "son": true dans jeu.json.
+     * Rend { port, frequence, surface }. port.onmessage reçoit { data: [gauche, droite] } (Float32Array), puis { data: null } quand le partage s'arrête.
+     */
+    partagerSon() {
+      return new Promise((ok, non) => {
+        const { port1: port, port2 } = new MessageChannel();
+        port.onmessage = ({ data }) => { port.onmessage = null; if (data?.erreur || !data) non(new Error(data?.erreur ?? "Le partage a été annulé.")); else ok({ port, ...data }); };
+        parent.postMessage({ hub: "son" }, "*", [port2]);
+      });
+    },
+    arreterSon() { dire("son"); },
     /** Retour à la salle. La place reste gardée. */
     quitter() { dire("quitter"); },
     /** Ces boutons du jeu ramènent à la salle au lieu du menu du jeu : hub.retours("#quit, .menu"). */

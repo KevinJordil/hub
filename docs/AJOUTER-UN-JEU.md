@@ -120,6 +120,7 @@ C'est le seul endroit où le hub va chercher ce qu'il montre du jeu : sa fiche, 
 | `telephone` | `true` si ça se joue bien au doigt, `"paysage"` s'il faut tourner le téléphone. Sinon, le hub prévient ceux qui sont sur téléphone. |
 | `enCours` | `false` si on ne peut pas entrer quand la partie a commencé |
 | `options` | Les réglages choisis avant la partie. Ton jeu les reçoit dans `hub.options`. |
+| `son` | `true` si le jeu se joue sur la musique du maître du salon : voir `hub.partagerSon()` |
 
 **Au besoin, pour le conteneur** : `port` (si ce n'est pas 8080), `memoire` (`"512m"` d'origine, `"1024m"` au plus), `env` (des variables, jamais de secret), `donnees: true` (un dossier `/data` qui survit aux mises à jour).
 
@@ -135,6 +136,7 @@ Dans la page du jeu, le hub ajoute `window.hub`. **Pas de pseudo à demander, pa
 | `hub.options` | Les réglages choisis, par exemple `{ "carte": "foret" }` |
 | `hub.fini(resultats)` | La partie est finie : `[{ id, score }]`, ou `[{ id, rang }]`. À la place de `id`, tu peux donner `nom`. |
 | `hub.quitter()` | Retour au salon du jeu, pour tout le monde. Seul le maître du salon le peut. |
+| `hub.partagerSon()` | Le son d'un onglet du maître du salon (voir [plus bas](#un-jeu-qui-écoute-la-musique)) |
 | `hub.fermer()` | Plus personne ne peut entrer dans cette partie. `hub.fermer(false)` : on peut de nouveau. |
 
 ### Un jeu neuf
@@ -192,6 +194,21 @@ if (hub.role === "ecran") montrerLeJeu(); else montrerLaManette();
 Le serveur du jeu réunit tout le monde avec `hub.partie`, comme d'habitude. C'est l'écran qui appelle `hub.fini(…)`. Avec un pont et des salons à code, c'est aussi l'écran qui crée le salon : `hub.entrer(creer, rejoindre)` s'en occupe.
 
 L'écran peut être rechargé en pleine partie : il doit pouvoir tout redessiner à partir de ce que dit le serveur. La partie ne se lance que si un grand écran est ouvert, et les téléphones sont prévenus s'il s'éteint.
+
+### Un jeu qui écoute la musique
+
+Un cadre isolé n'a pas le droit de capter un onglet : le hub le fait à sa place. Il faut `"son": true` dans la fiche, un clic du maître du salon, et Chrome ou Edge. Le navigateur demande quel onglet partager ; le jeu ne reçoit que le son, jamais l'image.
+
+```js
+bouton.onclick = async () => {
+  try {
+    const { port, frequence } = await hub.partagerSon();   // 48000
+    port.onmessage = ({ data }) => { if (data) jouer(data[0], data[1]); else fini(); };   // gauche et droite, 1024 échantillons
+  } catch (e) { montrer(e.message); }   // refusé, annulé, ou pas de son coché
+};
+```
+
+L'onglet partagé se tait chez le maître du salon : au jeu de rejouer le son, pour lui aussi. `hub.arreterSon()` arrête le partage ; quitter le jeu aussi.
 
 ## 5. Ce qui change dans le cadre du hub
 

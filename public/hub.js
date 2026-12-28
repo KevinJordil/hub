@@ -326,7 +326,7 @@ function majCadre(p) {
   if (p.code && p.code !== cadre.code) { cadre.code = p.code; cadre.f.contentWindow?.postMessage({ hub: "code", code: p.code }, "*"); }
   if (t.bilan && t.bilan.cle !== cadre.bilan) { cadre.bilan = t.bilan.cle; $("manche").textContent = `${gagnants(t.bilan)}${suisChef() || ecran ? "" : ` ${nomChef()} choisit la suite.`}`; }
 }
-function fermerCadre() { attendue = null; if (!cadre) return; cadre.f.remove(); cadre = null; $("jeu").hidden = true; if (document.fullscreenElement && !ecran) void document.exitFullscreen().catch(() => {}); }
+function fermerCadre() { attendue = null; arreterSon(); if (!cadre) return; cadre.f.remove(); cadre = null; $("jeu").hidden = true; if (document.fullscreenElement && !ecran) void document.exitFullscreen().catch(() => {}); }
 addEventListener("message", (ev) => {
   if (!cadre || ev.source !== cadre.f.contentWindow || !ev.data || typeof ev.data !== "object") return;
   const m = ev.data, partie = cadre.id, t = Date.now();
@@ -338,7 +338,32 @@ addEventListener("message", (ev) => {
   if (m.hub === "fini") dire({ t: "fini", partie, manche: m.manche, resultats: m.resultats });
   if (m.hub === "fermee") dire({ t: "fermee", partie, v: m.v });
   if (m.hub === "quitter") void sortirDuJeu("arreter");
+  if (m.hub === "son") { if (ev.ports[0]) void partagerSon(ev.ports[0]); else arreterSon(); }
 });
+
+// --- Le son d'un onglet, pour un jeu qui se joue sur la musique
+// Le navigateur refuse la capture dans un cadre isolé : c'est cette page qui la demande. Le jeu ne reçoit que des échantillons de son, jamais l'image.
+let son = null;
+function arreterSon() { if (!son) return; const s = son; son = null; for (const p of s.flux.getTracks()) p.stop(); void s.ctx?.close(); s.port.postMessage(null); }
+async function partagerSon(port) {
+  const refuser = (erreur) => port.postMessage({ erreur }), pour = cadre;
+  if (!jeuDe(pour.slug)?.son) return refuser("Ce jeu ne demande pas le son dans sa fiche.");
+  if (ecran || !suisChef()) return refuser("Seul le maître du salon peut partager le son.");
+  if (!navigator.mediaDevices?.getDisplayMedia) return refuser("Ce navigateur ne sait pas partager le son d'un onglet.");
+  arreterSon(); let flux;
+  // suppressLocalAudioPlayback : l'onglet partagé se tait chez l'hôte, le jeu rejoue le son à sa façon. restrictOwnAudio : le hub ne s'entend pas lui-même.
+  try { flux = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 1 }, audio: { suppressLocalAudioPlayback: true, restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false }, selfBrowserSurface: "exclude", systemAudio: "include" }); }
+  catch { return refuser("Le partage a été annulé."); }
+  const [piste] = flux.getAudioTracks(), couper = () => { for (const p of flux.getTracks()) p.stop(); };
+  if (!piste || cadre !== pour || son) { couper(); return refuser(piste ? "Le partage a été annulé." : "Pas de son : choisis un onglet, et coche le partage de l'audio."); }
+  const moi = (son = { flux, port, ctx: null }), surface = flux.getVideoTracks()[0]?.getSettings().displaySurface;
+  try {
+    const ctx = (moi.ctx = new AudioContext({ sampleRate: 48000 })); await ctx.audioWorklet.addModule("/capteur.js"); if (son !== moi) return void ctx.close();
+    const capteur = new AudioWorkletNode(ctx, "capteur"); capteur.port.onmessage = (e) => son === moi && port.postMessage(e.data, e.data.map((b) => b.buffer));
+    port.postMessage({ frequence: ctx.sampleRate, surface }); ctx.createMediaStreamSource(new MediaStream([piste])).connect(capteur);
+    for (const p of flux.getTracks()) p.onended = () => son === moi && arreterSon();
+  } catch { if (son === moi) son = null; couper(); refuser("Le son n'a pas pu être lu."); }
+}
 /** Seul le maître du salon arrête le jeu, et il emmène tout le monde. « arreter » : on se prépare à rejouer ; « salle » : on choisit un autre jeu ; ou directement le jeu suivant. */
 async function sortirDuJeu(quoi, slug) {
   if (!ecran && !suisChef()) return avis(`C'est ${nomChef()}, le maître du salon, qui peut arrêter le jeu.`);
