@@ -13,6 +13,8 @@ mon-jeu/
   …ton jeu
 ```
 
+L'image fait beaucoup : dans le hub, c'est elle qu'on voit d'abord, en grand au milieu, puis en petit sur les côtés. Prends une vraie scène du jeu, avec le sujet au centre et sans petit texte.
+
 Le plus rapide : partir de [`modele/`](../modele), un petit jeu complet qui respecte tout ce qui suit.
 
 ## 1. Les règles pour être accepté
@@ -61,7 +63,7 @@ CMD ["node", "serveur.js"]
 
 ## 3. La fiche : `hub/jeu.json`
 
-C'est le seul endroit où le hub va chercher ce qu'il montre du jeu : sa fiche, les filtres, le tri, et les conseils du genre « il faut être au moins deux ». Mets les vraies valeurs, pas les plus flatteuses.
+C'est le seul endroit où le hub va chercher ce qu'il montre du jeu : sa fiche, les rayons où il est rangé, le tri, et les conseils du genre « il faut être au moins deux ». Mets les vraies valeurs, pas les plus flatteuses.
 
 ```json
 {
@@ -101,12 +103,12 @@ C'est le seul endroit où le hub va chercher ce qu'il montre du jeu : sa fiche, 
 | `nom` | 40 lettres au plus |
 | `description` | Ce qu'on fait et comment on gagne, 240 lettres au plus |
 | `couleur` | La couleur du jeu, `"#rrggbb"`. Tout l'écran la prend. |
-| `duree` | Une partie, en minutes : `{ "min": 5, "max": 10 }`, ou `10` |
+| `duree` | Une partie, en minutes : `{ "min": 5, "max": 10 }`, ou `10`. Jusqu'à 10 minutes au plus, le jeu est aussi dans « Vite fait ». |
 | `joueurs.min`, `joueurs.max` | Le minimum pour que ça démarre vraiment, robots non compris, et le maximum |
 | `joueurs.ideal` | À combien c'est le mieux : `{ "min": 4, "max": 6 }`. Le jeu passe devant quand le salon a cette taille. |
 | `joueurs.robots` | `true` si des robots peuvent compléter |
 | `niveau` | `"facile"` (on comprend tout de suite), `"moyen"` (une partie pour apprendre) ou `"exigeant"` (plusieurs) |
-| `genres` | Un à trois : `course`, `adresse`, `combat`, `stratégie`, `réflexion`, `ambiance`, `sport`, `aventure`, `cartes`, `quiz` |
+| `genres` | Un à trois : `course`, `adresse`, `combat`, `stratégie`, `réflexion`, `ambiance`, `sport`, `aventure`, `cartes`, `quiz`. Chaque genre est un rayon du hub : mets ceux où on viendrait chercher ton jeu. |
 | `camps` | `"chacun"` pour soi (d'origine), `"equipes"`, ou `"ensemble"` contre le jeu |
 | `but` | Comment on gagne, en une phrase, 160 lettres au plus |
 | `regles` | Huit phrases au plus, de 200 lettres |

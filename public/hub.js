@@ -1,6 +1,7 @@
 import { musique } from "/musique.js";
 import { auHasard, dessiner, habiller } from "/ver.js";
 import qrcode from "/qr.js";
+import { vitrine } from "/vitrine.js";
 
 const $ = (id) => document.getElementById(id), doigt = matchMedia("(pointer: coarse)").matches;
 export const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -124,12 +125,13 @@ const image = (j) => (j.vignette ? `background-image:url(/jeux/${j.slug}/${j.vig
 const ver = (g, plus = "") => `<span class="ver${g.la ? "" : " absent"}" data-ver="${g.id}">${dessiner(g.look)}${plus}</span>`;
 
 /** Le jeu qu'on regarde : le sien si on a touché une image, sinon celui du maître du salon. */
-let vise = null, onglet = "chacun";
+let vise = null;
 function regarde() {
   if (etat.table) return jeuDe(etat.table.slug) ?? null;
-  const j = jeuDe(vise ?? etat.regarde); return j?.ecran === onglet ? j : (ranger("vous")[0] ?? null);
+  const j = jeuDe(vise ?? etat.regarde), l = ranger(); return l.includes(j) ? j : (l[0] ?? null);
 }
-function viser(slug) { if (vise === slug) return; vise = slug; if (suisChef()) dire({ t: "regarder", slug }); afficher(); }
+/** On peut passer vite d'un jeu à l'autre : le salon n'apprend que celui où on s'arrête. */
+function viser(slug) { if (vise === slug) return; vise = slug; clearTimeout(viser.dire); viser.dire = setTimeout(() => { if (vise === slug && etat && suisChef() && !etat.table) dire({ t: "regarder", slug }); }, 160); afficher(); }
 
 function montrer(m) {
   const avant = etat; etat = m; if (!ecran) moi = m.moi;
@@ -140,24 +142,24 @@ function montrer(m) {
     if (avant.partie && !m.partie && !quitteExpres) avis(m.table && m.table.slug !== avant.table.slug ? `On change de jeu : ${jeuDe(m.table.slug)?.nom} !` : m.table ? "La partie est terminée." : `${nomChef()} choisit un autre jeu.`);
   }
   // Un jeu vient d'être choisi ou quitté : on oublie ce qu'on regardait de son côté.
-  if (avant?.table?.slug !== m.table?.slug) { regle = null; vise = m.table?.slug && suisChef() ? m.table.slug : null; const j = jeuDe(m.table?.slug); if (j) onglet = j.ecran; }
-  if (!vise && m.regarde && m.regarde !== avant?.regarde) onglet = jeuDe(m.regarde).ecran;
-  quitteExpres = false;
+  if (avant?.table?.slug !== m.table?.slug) { regle = null; vise = m.table?.slug && suisChef() ? m.table.slug : null; }
+  if (!vise && m.regarde && m.regarde !== avant?.regarde && !ranger().some((j) => j.slug === m.regarde)) rayon = "tout";
+  quitteExpres = false; if ($("mur").open && (avant?.table?.slug !== m.table?.slug || !avant?.partie !== !m.partie)) $("mur").close();
   if (!m.partie) fermerCadre(); else if (cadre?.id !== m.partie.id) { if (attendue !== m.partie.id) { attendue = m.partie.id; dire({ t: "entrer" }); } } else majCadre(m.partie);
   document.body.dataset.vue = m.partie ? "jeu" : "salle"; musique.enJeu(!!m.partie);
   afficher(); voter(); if ($("menu").open) menu();
 }
 function afficher() {
   const t = etat.table, j = regarde(), hall = $("hall"), vide = ecran && !etat.gens.length;
-  hall.classList.toggle("choisi", !!t); hall.classList.toggle("vide", vide);
+  hall.classList.toggle("choisi", !!t); hall.classList.toggle("vide", vide); hall.classList.toggle("sans", !etat.jeux.length);
   document.body.style.setProperty("--fond", vide || !j ? "" : teinte(j.couleur, 0.05)); document.body.style.setProperty("--vif", vide || !j ? "" : teinte(j.couleur, 0.115));
   document.querySelectorAll("[data-code]").forEach((x) => (x.textContent = salon)); document.querySelectorAll("[data-adresse]").forEach((x) => (x.textContent = location.host));
-  peindre($("image"), j ? `<div style="${image(j)}">${j.vignette ? "" : e(j.nom[0])}</div>` : "");
+  peindre($("image"), t && j ? `<div style="${image(j)}">${j.vignette ? "" : e(j.nom[0])}</div>` : "");
   peindre($("qui"), vide ? "" : t ? e(j?.nom ?? t.slug) : `${COURONNE}<span>${suisChef() ? "À toi de choisir le jeu" : `${e(nomChef())} choisit le jeu`}</span>`);
   peindre($("tetes"), etat.gens.slice(0, 6).map((g) => dessiner(g.look)).join(""));
   if (ecran) { const q = document.querySelector("[data-qr]"); if (q.dernier !== salon) { q.dernier = salon; q.innerHTML = qr(lienSalon()); if (localement) avis("Ouvre le Hub avec son vrai nom, pas « localhost » : sinon les téléphones ne le trouveront pas."); } }
   peindre($("texte"), vide ? `<h1>Prenez vos téléphones</h1><p>Scannez le carré avec l'appareil photo, ou allez sur <b>${e(location.host)}</b> et tapez le code. Le premier arrivé choisit le jeu.</p>` : t ? preparer(t, j) : choisir(j));
-  if (t) peindre($("bande"), bande(t)); else rayon();
+  if (t) peindre($("bande"), bande(t)); else if (!vide) roue(j); if ($("mur").open) mur();
   // Le premier jeu montré ne change plus sous les yeux du maître du salon quand quelqu'un arrive.
   if (suisChef() && !t && !etat.regarde && j) dire({ t: "regarder", slug: j.slug });
 }
@@ -171,16 +173,30 @@ const faits = (j) => `<dl class="reperes"><div><dt>Joueurs</dt><dd>${entre(j.min
 const sansClavier = (j) => (j.ecran === "chacun" && !j.telephone ? etat.gens.filter((g) => g.tel) : []);
 const dedans = (x, n) => !!x && n >= x.min && n <= x.max;
 
+// --- Les rayons : de quoi trouver parmi beaucoup de jeux. Un rayon vide, ou qui contiendrait tout, ne se montre pas.
+const RAYONS = { tout: ["Tous", () => true], envies: ["Envies", (j) => etat.gens.some((g) => g.envie === j.slug)], court: ["Vite fait", (j) => j.duree?.max <= 10], facile: ["Faciles", (j) => j.niveau === "facile"], tel: ["Téléphone", (j) => j.telephone && j.ecran === "chacun"], tele: ["Télé", (j) => j.ecran === "commun"] };
+let rayon = "tout";
+const dansRayon = (r) => RAYONS[r]?.[1] ?? ((j) => j.genres.includes(r.slice(2)));
+function rayons() {
+  const genres = [...new Set(etat.jeux.flatMap((j) => j.genres))].sort((a, b) => a.localeCompare(b, "fr")).map((g) => [`g:${g}`, majuscule(g)]);
+  return [...Object.entries(RAYONS).map(([r, [nom]]) => [r, nom]), ...genres].map(([r, nom]) => ({ r, nom, n: etat.jeux.filter(dansRayon(r)).length })).filter((x) => x.r === "tout" || x.r === rayon || (x.n && x.n < etat.jeux.length));
+}
+const puces = () => { const l = rayons(); return l.length < 2 ? "" : l.map((x) => `<button data-rayon="${e(x.r)}" data-cle="r-${e(x.r)}" aria-pressed="${rayon === x.r}">${e(x.nom)} <small>${x.n}</small></button>`).join(""); };
+function changerRayon(r) { rayon = r; $("chercher").value = ""; const l = ranger(), j = jeuDe(vise ?? etat.regarde); if (!etat.table && !l.includes(j)) viser(l[0].slug); else afficher(); }
+for (const id of ["filtres", "filtres-mur"]) $(id).onclick = (ev) => { const b = ev.target.closest("[data-rayon]"); if (b) changerRayon(b.dataset.rayon); };
+
 // --- L'ordre des jeux. « Pour vous » met devant ceux qui vont au nombre de gens et à leurs appareils.
 const TRIS = { vous: "Pour vous", court: "Les plus courts", simple: "Les plus simples", nombreux: "Les plus nombreux", nom: "De A à Z" };
-let tri = "vous";
-function ranger(quoi = tri) {
-  const n = etat.gens.length, note = (j) => (j.enLigne ? 0 : 100) + (dedans(j, n) ? 0 : 40) + (sansClavier(j).length ? 20 : 0) + (dedans(j.ideal, n) ? 0 : 2), genre = quoi.startsWith("g:") && quoi.slice(2);
-  const cle = { court: (j) => j.duree?.max ?? 999, simple: (j) => (Object.keys(NIVEAU).indexOf(j.niveau) + 4) % 4, nombreux: (j) => -j.max, nom: () => 0 }[quoi] ?? note;
-  return etat.jeux.filter((j) => j.ecran === onglet && (!genre || j.genres.includes(genre))).sort((a, b) => cle(a) - cle(b) || (quoi === "nom" ? 0 : (a.duree?.max ?? 999) - (b.duree?.max ?? 999)) || a.nom.localeCompare(b.nom, "fr"));
+let tri = "vous"; $("tri").innerHTML = Object.entries(TRIS).map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
+function ranger(r = rayon) {
+  if (r !== "tout" && !etat.jeux.some(dansRayon(r))) r = rayon = "tout";
+  const n = etat.gens.length, note = (j) => (j.enLigne ? 0 : 100) + (dedans(j, n) ? 0 : 40) + (sansClavier(j).length ? 20 : 0) + (j.ecran === "commun" && !etat.ecrans ? 10 : 0) + (dedans(j.ideal, n) ? 0 : 2);
+  const cle = { court: (j) => j.duree?.max ?? 999, simple: (j) => (Object.keys(NIVEAU).indexOf(j.niveau) + 4) % 4, nombreux: (j) => -j.max, nom: () => 0 }[tri] ?? note;
+  return etat.jeux.filter(dansRayon(r)).sort((a, b) => cle(a) - cle(b) || (tri === "nom" ? 0 : (a.duree?.max ?? 999) - (b.duree?.max ?? 999)) || a.nom.localeCompare(b.nom, "fr"));
 }
-$("tri").onchange = (ev) => { tri = ev.target.value; const l = ranger(); if (l.length && !l.includes(regarde())) viser(l[0].slug); else afficher(); $("jeux").scrollTo({ left: 0 }); };
-const titre = (x) => `<h1 style="--n:${x.length < 17 ? Math.max(9, x.length) : 1.35 * Math.max(8, ...x.split(" ").map((m) => m.length))}">${e(x).replace(/ ([?!:])/g, "\u00a0$1")}</h1>`;
+$("tri").onchange = (ev) => { tri = ev.target.value; afficher(); };
+/** « serre » : un nom long tient sur deux lignes. */
+const titre = (x, serre = false) => `<h1 style="--n:${x.length < 17 ? Math.max(9, x.length) : Math.max(serre ? 0.64 * x.length : 0, 1.35 * Math.max(8, ...x.split(" ").map((m) => m.length)))}">${e(x).replace(/ ([?!:])/g, "\u00a0$1")}</h1>`;
 /** Ce qui peut coincer avec ce jeu, dit avant de le choisir. */
 function souci(j) {
   const n = etat.gens.length;
@@ -194,9 +210,9 @@ function souci(j) {
 const COMMENT = '<button data-fait="fiche" data-cle="fiche">Comment on joue ?</button>';
 /** On n'a pas encore de jeu : le maître du salon choisit, les autres disent leur envie. */
 function choisir(j) {
-  if (!j) return `${titre(onglet === "commun" ? "Bientôt ici" : "Aucun jeu")}<p>${onglet === "commun" ? "Il n'y a pas encore de jeu à un seul écran. Le jeu sera sur la télé, et les téléphones serviront de manettes." : estAdmin ? "Ajoute le premier depuis le menu, « Gérer les jeux »." : "L'admin doit d'abord en ajouter un."}</p>`;
-  const s = souci(j), envie = !ecran && present(moi.id)?.envie === j.slug, seul = etat.gens.length < 2;
-  return `${titre(j.nom)}<p>${e(j.description)}</p>${faits(j)}${s ? `<p class="souci">${s}</p>` : ""}${ecran ? "" : `<div class="rangee">${suisChef() ? `<button class="fort" data-fait="choisir" data-cle="agir" ${j.enLigne ? "" : "disabled"}>Jouer à ${e(j.nom)}</button>${seul ? '<button data-fait="inviter">Inviter des amis</button>' : ""}` : `<button class="fort" data-fait="envie" data-cle="agir" aria-pressed="${envie}">${envie ? "Je n'ai plus envie de celui-ci" : "J'ai envie de celui-ci"}</button>`}${COMMENT}</div>${suisChef() || (s && !envie) ? "" : `<p class="note">${envie ? `${e(nomChef())} voit ton ver posé sur ce jeu.` : `Touche les images pour découvrir les jeux. ${e(nomChef())} décide.`}</p>`}`}`;
+  if (!j) return `<div class="dit">${titre("Aucun jeu")}<p>${estAdmin ? "Ajoute le premier depuis le menu, « Gérer les jeux »." : "L'admin doit d'abord en ajouter un."}</p></div>`;
+  const s = souci(j), envie = !ecran && present(moi.id)?.envie === j.slug;
+  return `<div class="dit">${titre(j.nom, true)}<p>${e(j.description)}</p></div><div class="agir">${faits(j)}${s ? `<p class="souci">${s}</p>` : ""}${ecran ? "" : `<div class="rangee">${suisChef() ? `<button class="fort" data-fait="choisir" data-cle="agir" ${j.enLigne ? "" : "disabled"}>Jouer à ${j.nom.length > 20 ? "ce jeu" : e(j.nom)}</button>` : `<button class="fort" data-fait="envie" data-cle="agir" aria-pressed="${envie}">${envie ? "Je n'ai plus envie de celui-ci" : "J'ai envie de celui-ci"}</button>`}${COMMENT}</div>${suisChef() || (s && !envie) ? "" : `<p class="note">${envie ? `${e(nomChef())} voit ton ver posé sur ce jeu.` : `Fais tourner les jeux pour les découvrir. ${e(nomChef())} décide.`}</p>`}`}</div>`;
 }
 /** Le jeu dont le maître du salon a ouvert les réglages. */
 let regle = null;
@@ -227,28 +243,55 @@ async function ouvrirFiche(j) {
   if (!f.open) f.showModal(); f.scrollTop = 0;
 }
 $("fiche").onclick = (ev) => { if (ev.target === $("fiche") || ev.target.closest("[data-ferme]")) $("fiche").close(); };
-/** Le rayon : une image par jeu. Les vers sont posés sur celui qui leur fait envie. */
-function rayon() {
-  const ici = regarde(), genres = [...new Set(etat.jeux.filter((j) => j.ecran === onglet).flatMap((j) => j.genres))].sort((a, b) => a.localeCompare(b, "fr")), choix = ([v, n]) => `<option value="${e(v)}" ${tri === v ? "selected" : ""}>${e(n)}</option>`;
-  if (tri.startsWith("g:") && !genres.includes(tri.slice(2))) tri = "vous";
-  $("tri").parentElement.hidden = etat.jeux.filter((j) => j.ecran === onglet).length < 2; peindre($("tri"), Object.entries(TRIS).map(choix).join("") + (genres.length ? `<optgroup label="Seulement">${genres.map((g) => choix([`g:${g}`, majuscule(g)])).join("")}</optgroup>` : ""));
-  document.querySelectorAll("[data-onglet]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.onglet === onglet));
-  peindre($("jeux"), ranger(ecran ? "vous" : tri).map((j) => { const l = etat.gens.filter((g) => g.envie === j.slug); return `<button class="${j.enLigne && dedans(j, etat.gens.length) ? "" : "hors"}" data-slug="${j.slug}" data-cle="j-${j.slug}" aria-pressed="${ici?.slug === j.slug}"${l.length ? ` aria-label="${e(j.nom)}, envie de ${e(liste(l.map((g) => g.nom)))}"` : ""}><span class="poses">${l.slice(0, 5).map((g) => ver(g)).join("")}${l.length > 5 ? `<b>+${l.length - 5}</b>` : ""}</span><span class="vignette" style="--c:${teinte(j.couleur, 0.115)};${image(j)}">${j.vignette ? "" : e(j.nom[0])}</span><span class="nom">${e(j.nom)}${etat.regarde === j.slug && !suisChef() ? COURONNE : ""}</span><small>${j.duree ? `${entre(j.duree.min, j.duree.max)} min` : ""}<span>${j.duree ? ", " : ""}${entre(j.min, j.max)} joueur${j.max > 1 ? "s" : ""}</span></small></button>`; }).join("") + (estAdmin && !ecran ? '<button class="ajout" id="ajout" data-cle="ajout"><span class="vignette">+</span><span class="nom">Ajouter un jeu</span></button>' : ""));
-  if (rayon.vu !== ici?.slug) { rayon.vu = ici?.slug; const b = document.querySelector("#jeux [aria-pressed=true]"), r = $("jeux"); if (b) r.scrollTo({ left: b.offsetLeft - (r.clientWidth - b.offsetWidth) / 2, behavior: "smooth" }); }
+/** Les vers posés sur le jeu qui leur fait envie. */
+const poses = (j) => { const l = etat.gens.filter((g) => g.envie === j.slug); return l.slice(0, 5).map((g) => ver(g)).join("") + (l.length > 5 ? `<b>+${l.length - 5}</b>` : ""); };
+const enviesDe = (j) => { const l = etat.gens.filter((g) => g.envie === j.slug).map((g) => g.nom); return l.length ? `, envie de ${liste(l)}` : ""; };
+const temps = (j) => `${j.duree ? `${entre(j.duree.min, j.duree.max)} min, ` : ""}${entre(j.min, j.max)} joueur${j.max > 1 ? "s" : ""}`;
+/** La roue : le jeu qu'on regarde au milieu, les suivants et les précédents de chaque côté. */
+const scene = vitrine($("jeux"), { arrive: viser });
+function roue(ici) {
+  const l = ranger(); peindre($("filtres"), puces()); $("scene").classList.toggle("seul", l.length < 2); $("hasard").hidden = $("tout-voir").hidden = etat.jeux.length < 2; $("combien").textContent = etat.jeux.length;
+  scene.montrer(l, ici?.slug, (j) => `<button class="carte-jeu" data-slug="${j.slug}" data-image="${j.vignette ? `/jeux/${j.slug}/${j.vignette}` : ""}"><span class="poses"></span><span class="vignette" style="--c:${teinte(j.couleur, 0.115)}">${j.vignette ? "" : e(j.nom[0])}</span><span class="nom">${e(j.nom)}</span></button>`);
+  for (const j of l) { const b = scene.carte(j.slug), milieu = j === ici; b.classList.toggle("hors", !j.enLigne || !dedans(j, etat.gens.length)); b.setAttribute("aria-pressed", milieu); b.tabIndex = milieu ? 0 : -1; b.setAttribute("aria-label", `${j.nom}${enviesDe(j)}${milieu ? ", comment on joue ?" : ""}`); peindre(b.querySelector(".poses"), poses(j)); }
 }
-document.querySelectorAll("[data-onglet]").forEach((b) => (b.onclick = () => { if (ecran || onglet === b.dataset.onglet) return; onglet = b.dataset.onglet; vise = null; const j = ranger("vous")[0]; if (j) viser(j.slug); else afficher(); }));
+$("avant").onclick = () => scene.pas(-1); $("apres").onclick = () => scene.pas(1);
 $("jeux").onclick = (ev) => {
-  const b = ev.target.closest("button"); if (!b || ecran) return; if (b.id === "ajout") return void ouvrirAdmin();
-  // Au clavier ou à la télécommande : une fois pour regarder, une deuxième pour choisir.
-  if (!ev.detail && regarde()?.slug === b.dataset.slug) return document.querySelector("#texte [data-cle=agir]")?.click();
-  viser(b.dataset.slug); if (matchMedia("(max-width: 56rem)").matches) scrollTo({ top: 0, behavior: "smooth" });
+  const b = ev.target.closest("[data-slug]"); if (!b || ecran) return;
+  // Au clavier ou à la télécommande : une fois pour regarder, une deuxième pour choisir. À la souris ou au doigt, celui du milieu ouvre sa fiche.
+  if (regarde()?.slug !== b.dataset.slug) return viser(b.dataset.slug); if (ev.detail) void ouvrirFiche(regarde()); else document.querySelector("#texte [data-cle=agir]")?.click();
 };
 // Les flèches passent d'un jeu à l'autre.
 addEventListener("keydown", (ev) => {
   const sens = { ArrowLeft: -1, ArrowRight: 1 }[ev.key]; if (!sens || ecran || document.body.dataset.vue !== "salle" || etat?.table || document.querySelector("dialog[open]") || ev.target.matches?.("input, select")) return;
-  const l = [...document.querySelectorAll("#jeux [data-slug]")], i = l.findIndex((b) => b.getAttribute("aria-pressed") === "true"), b = l[Math.min(l.length - 1, Math.max(0, i + sens))]; if (!b) return;
-  ev.preventDefault(); b.focus(); viser(b.dataset.slug);
+  ev.preventDefault(); scene.pas(sens); scene.carte(regarde()?.slug)?.focus({ preventScroll: true });
 });
+/** On ne sait pas quoi prendre : la roue tourne, et s'arrête sur un jeu qui va aux gens présents. */
+$("hasard").onclick = async () => {
+  const ici = regarde(), autres = ranger().filter((j) => j !== ici && j.enLigne), bons = autres.filter((j) => dedans(j, etat.gens.length) && !sansClavier(j).length && (j.ecran === "chacun" || etat.ecrans)), l = bons.length ? bons : autres; if (!l.length || scene.occupee) return;
+  const { slug } = l[Math.floor(Math.random() * l.length)]; $("hall").classList.add("tourne"); const arrive = await scene.tourner(slug); $("hall").classList.remove("tourne"); if (arrive && etat && !etat.table && jeuDe(slug)) { musique.son("table"); viser(slug); }
+};
+
+// --- Le mur : tous les jeux d'un coup, avec les mêmes rayons, un tri, et de quoi chercher un nom
+const plat = (x) => x.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+function mur() {
+  const mots = plat($("chercher").value).split(/\s+/).filter(Boolean), ici = regarde(), l = ranger().filter((j) => { const t = plat(`${j.nom} ${j.genres.join(" ")} ${j.description}`); return mots.every((m) => t.includes(m)); }); $("tri").value = tri;
+  peindre($("filtres-mur"), puces());
+  peindre($("tous"), (l.map((j) => `<button class="tuile${j.enLigne && dedans(j, etat.gens.length) ? "" : " hors"}" data-slug="${j.slug}" data-cle="t-${j.slug}" aria-pressed="${ici === j}" aria-label="${e(`${j.nom}, ${temps(j)}${enviesDe(j)}`)}"><span class="vignette" style="--c:${teinte(j.couleur, 0.115)}">${j.vignette ? `<img src="/jeux/${j.slug}/${j.vignette}" alt="" loading="lazy">` : e(j.nom[0])}</span><span class="poses">${poses(j)}</span><b>${e(j.nom)}</b><small>${temps(j)}</small></button>`).join("") || `<p>Aucun jeu trouvé pour « ${e($("chercher").value)} ».</p>`) + (estAdmin && !mots.length && !ecran ? '<button class="tuile ajout" data-ajout data-cle="ajout"><span class="vignette">+</span><b>Ajouter un jeu</b></button>' : ""));
+}
+function ouvrirMur() { $("chercher").value = ""; mur(); $("mur").showModal(); $("mur").scrollTop = 0; if (doigt) $("fermer-mur").focus(); else $("chercher").focus(); $("tous").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest" }); }
+$("tout-voir").onclick = ouvrirMur; $("fermer-mur").onclick = () => $("mur").close();
+$("chercher").oninput = () => { if ($("chercher").value) rayon = "tout"; mur(); }; $("mur").addEventListener("close", () => { if (etat) afficher(); });
+$("chercher").onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); $("tous").querySelector("[data-slug]")?.click(); } };
+$("tous").onclick = (ev) => {
+  const b = ev.target.closest("button"); if (!b) return; if ("ajout" in b.dataset) { $("mur").close(); return void ouvrirAdmin(); }
+  const { slug } = b.dataset; if (etat.partie) { $("mur").close(); return void sortirDuJeu("choisir", slug); }
+  const aller = () => { $("mur").close(); viser(slug); };
+  // L'image touchée s'envole vers le milieu de la roue.
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return aller();
+  const depart = b.querySelector(".vignette"); depart.style.viewTransitionName = "couverture"; let arrivee;
+  const vol = document.startViewTransition(() => { depart.style.viewTransitionName = ""; aller(); scene.poser(); arrivee = scene.carte(slug)?.querySelector(".vignette"); if (arrivee) arrivee.style.viewTransitionName = "couverture"; });
+  vol.finished.finally(() => { if (arrivee) arrivee.style.viewTransitionName = ""; });
+};
 $("texte").onclick = (ev) => {
   const f = ev.target.closest("[data-fait]")?.dataset.fait, j = regarde(); if (!f) return;
   if (f === "inviter") return $("inviter").click(); if (f === "regler") { regle = j.slug; afficher(); return document.querySelector("[data-option]").focus(); }
@@ -269,8 +312,8 @@ function gestuer(qui, quoi) {
 let ouvert = null;
 function menu() {
   const chef = suisChef(), enJeu = !!etat.partie, j = jeuDe(etat.table?.slug); $("continuer").textContent = enJeu && !ecran ? "Continuer à jouer" : "Fermer le menu";
-  const suivants = etat.jeux.filter((x) => x.slug !== j?.slug && x.enLigne);
-  peindre($("menu-jeu"), (enJeu && j && !ecran ? '<button class="ligne" data-m="fiche"><b>Comment on joue ?</b><span>Le but, les règles et les touches.</span></button>' : "") + (enJeu && (chef || ecran) ? `<button class="ligne" data-m="arreter"><b>Recommencer</b><span>Tout le monde se prépare pour une nouvelle partie de ${e(j.nom)}.</span></button>${chef && suivants.length ? `<section class="passer"><h2>Passer à un autre jeu</h2><div>${suivants.map((x) => `<button data-m="suivant" data-slug="${x.slug}"><span class="vignette" style="--c:${teinte(x.couleur, 0.115)};${image(x)}">${x.vignette ? "" : e(x.nom[0])}</span>${e(x.nom)}</button>`).join("")}</div></section>` : ""}` : enJeu ? `<p class="note">${e(nomChef())}, le maître du salon, peut changer de jeu.</p>` : ""));
+  const suivants = ranger("tout").filter((x) => x !== j && x.enLigne);
+  peindre($("menu-jeu"), (enJeu && j && !ecran ? '<button class="ligne" data-m="fiche"><b>Comment on joue ?</b><span>Le but, les règles et les touches.</span></button>' : "") + (enJeu && (chef || ecran) ? `<button class="ligne" data-m="arreter"><b>Recommencer</b><span>Tout le monde se prépare pour une nouvelle partie de ${e(j.nom)}.</span></button>${chef && suivants.length ? `<section class="passer"><h2>Passer à un autre jeu</h2><div>${suivants.slice(0, 6).map((x) => `<button data-m="suivant" data-slug="${x.slug}"><span class="vignette" style="--c:${teinte(x.couleur, 0.115)};${image(x)}">${x.vignette ? "" : e(x.nom[0])}</span>${e(x.nom)}</button>`).join("")}</div>${suivants.length > 6 ? '<button data-m="mur">Voir tous les jeux</button>' : ""}</section>` : ""}` : enJeu ? `<p class="note">${e(nomChef())}, le maître du salon, peut changer de jeu.</p>` : ""));
   peindre($("menu-gens"), etat.gens.map((g) => {
     const lui = g.id !== moi?.id, sur = ouvert === g.id && lui && !ecran;
     return `<div class="personne${sur ? " sur" : ""}"><button data-m="ouvrir" data-qui="${g.id}" data-cle="p-${g.id}" ${lui && !ecran ? `aria-expanded="${sur}"` : "disabled"}>${ver(g)}<b>${e(g.nom)}${lui ? "" : " (toi)"}</b>${g.id === etat.chef ? `<span class="maitre">${COURONNE}maître</span>` : g.la ? "" : '<span class="note">déconnecté</span>'}</button>
@@ -285,7 +328,7 @@ $("menu").onclick = (ev) => {
   if (ev.target === $("menu") || ev.target.closest("[data-ferme]")) return $("menu").close();
   const b = ev.target.closest("[data-m]"); if (!b) return; const { m, qui, slug } = b.dataset;
   if (m === "ouvrir") { ouvert = ouvert === qui ? null : qui; return menu(); }
-  if (m === "fiche") { $("menu").close(); return void ouvrirFiche(jeuDe(etat.table?.slug)); } if (m === "arreter") return void sortirDuJeu("arreter"); if (m === "suivant") return void sortirDuJeu("choisir", slug);
+  if (m === "mur") { $("menu").close(); return ouvrirMur(); } if (m === "fiche") { $("menu").close(); return void ouvrirFiche(jeuDe(etat.table?.slug)); } if (m === "arreter") return void sortirDuJeu("arreter"); if (m === "suivant") return void sortirDuJeu("choisir", slug);
   dire({ t: m, qui: qui === "moi" ? moi.id : qui, ...(m === "sortir" && { bloquer: $("bloquer").checked }), ...(m === "fermer" && { v: !etat.ferme }) }); if (m === "proposer") $("menu").close();
 };
 $("sur-tele").onclick = () => { open(`/e/${salon}`, "_blank"); $("menu").close(); };
@@ -409,7 +452,7 @@ $("admin").addEventListener("close", () => { if (cadre) cadre.f.inert = false; }
 // Une fenêtre du hub se ferme : les touches retournent au jeu.
 document.querySelectorAll("dialog").forEach((d) => d.addEventListener("close", () => { if (cadre && !document.querySelector("dialog[open]")) cadre.f.focus(); }));
 async function ouvrirAdmin() { if (cadre) cadre.f.inert = true; admin ??= (await import("/admin.js")).admin; admin.ouvrir({ dedans: estAdmin, pret: ouvrirAdmin.pret }); }
-export function devenirAdmin(oui) { estAdmin = oui; ouvrirAdmin.pret = true; document.querySelectorAll("[data-admin]").forEach((b) => { b.textContent = oui ? "Gérer les jeux" : "Admin"; b.hidden = !oui && !b.closest("#porte"); }); if (etat) rayon(); }
+export function devenirAdmin(oui) { estAdmin = oui; ouvrirAdmin.pret = true; document.querySelectorAll("[data-admin]").forEach((b) => { b.textContent = oui ? "Gérer les jeux" : "Admin"; b.hidden = !oui && !b.closest("#porte"); }); if (etat && $("mur").open) mur(); }
 document.querySelectorAll("[data-admin]").forEach((b) => (b.onclick = () => { if ($("menu").open) $("menu").close(); void ouvrirAdmin(); }));
 
 // --- C'est parti

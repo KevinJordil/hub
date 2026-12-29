@@ -16,7 +16,7 @@ import { adresse } from "./visiteur.ts";
 
 const PUBLIC = join(import.meta.dirname, "..", "public");
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", webp: "image/webp", png: "image/png", jpg: "image/jpeg", svg: "image/svg+xml", woff2: "font/woff2" };
-const SITE = ["index.html", "hub.css", "hub.js", "ver.js", "qr.js", "musique.js", "admin.js", "cadre.js", "capteur.js", "icone.svg", "lexend.woff2"];
+const SITE = ["index.html", "hub.css", "hub.js", "vitrine.js", "ver.js", "qr.js", "musique.js", "admin.js", "cadre.js", "capteur.js", "icone.svg", "lexend.woff2"];
 /** Ceux-là viennent de paquets npm. */
 const PAQUETS: Record<string, string> = { "qr.js": "qrcode-generator", "lexend.woff2": "@fontsource-variable/lexend/files/lexend-latin-wght-normal.woff2" };
 const GARDE = {

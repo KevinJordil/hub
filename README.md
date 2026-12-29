@@ -5,7 +5,8 @@ Un seul site pour tous nos mini-jeux : on se retrouve dans un salon, on choisit 
 - **Pas de compte** : un nom, un petit ver de terre à habiller, et on y est.
 - **Les salons** : on en crée un en un clic, on invite avec un lien, un code à quatre lettres ou un carré à scanner. Le même lien resservira la prochaine fois, classement compris.
 - **On trouve vite à quoi jouer** : chaque jeu a sa fiche (combien de joueurs, combien de temps, les règles, les touches), et ceux qui vont au nombre de gens présents passent devant.
-- **Un jeu à la fois, en grand** : chacun touche le jeu qui lui fait envie et son ver va s'y poser. Le **maître du salon** décide.
+- **Une roue de jeux** : on la fait tourner au doigt, à la souris, à la molette ou avec les flèches, par genre ou par envie du moment (« Vite fait », « Faciles », « Télé »…). « Au hasard » choisit pour vous, et « Voir tous les jeux » les montre d'un coup, avec une recherche.
+- **Chacun dit son envie**, et son ver va se poser sur le jeu. Le **maître du salon** décide.
 - **On sait toujours quoi faire** : une phrase en grand dit qui on attend. Chacun touche « Je suis prêt », et ça part tout seul.
 - **Rien ne se perd** : page fermée, ordinateur planté… on rouvre le site et on reprend sa place.
 - **Les jeux** : un dépôt Git et un conteneur Docker chacun. L'admin les ajoute avec leur adresse et les met à jour avec un bouton.
@@ -16,7 +17,7 @@ Un seul site pour tous nos mini-jeux : on se retrouve dans un salon, on choisit 
 
 **Tous dans la même pièce, avec un beamer ou une télé.** Sur l'ordinateur branché à la télé : « Ouvrir un salon sur une télé ». Elle affiche un carré à scanner, puis le salon ; chacun entre avec son téléphone, et tout se choisit depuis les téléphones. Pour un salon déjà ouvert : « Menu », puis « Afficher sur une télé ».
 
-Il y a deux sortes de jeux : **chacun son écran**, et **un seul écran**, où le jeu est sur la télé et les téléphones servent de manettes. Chaque sorte a son onglet. Les quatre premiers sont de la première sorte. Apex Rush, Colosses et High Tide se jouent sur ordinateur ; P'tites Cordes se joue aussi au doigt.
+Il y a deux sortes de jeux : **chacun son écran**, et **un seul écran**, où le jeu est sur la télé et les téléphones servent de manettes. Les jeux à un seul écran ont leur rayon, « Télé ». Les quatre premiers sont de la première sorte. Apex Rush, Colosses et High Tide se jouent sur ordinateur ; P'tites Cordes se joue aussi au doigt.
 
 ### Qui fait quoi
 

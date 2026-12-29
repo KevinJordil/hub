@@ -28,11 +28,11 @@
 <main id="hall" class="hall">
   <div id="image" class="image"></div>
   <header class="haut"><p id="qui" class="qui"></p><button id="inviter">Inviter <b data-code></b></button><button data-menu class="tetes"><span id="tetes" aria-hidden="true"></span>Menu</button></header>
-  <section id="texte" class="texte" aria-live="polite"></section>
   <section id="rayon" class="rayon-jeux" aria-label="Les jeux">
-    <div class="onglets" role="group" aria-label="Sorte de jeux"><button data-onglet="chacun" aria-pressed="true">Chacun son écran</button><button data-onglet="commun" aria-pressed="false">Un seul écran</button><label class="tri">Trier <select id="tri"></select></label></div>
-    <div id="jeux" class="jeux-choix"></div>
+    <div class="filtres"><div id="filtres" class="puces" role="group" aria-label="Sortes de jeux"></div><button id="hasard">Au hasard</button><button id="tout-voir">Voir les <span id="combien"></span> jeux</button></div>
+    <div id="scene" class="scene"><div id="jeux" class="roue"></div><button id="avant" class="fleche" aria-label="Jeu précédent"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.500 4l-6 6 6 6"/></svg></button><button id="apres" class="fleche" aria-label="Jeu suivant"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.500 4l6 6-6 6"/></svg></button></div>
   </section>
+  <section id="texte" class="texte" aria-live="polite"></section>
   <section id="bande" class="bande" aria-label="Les gens du salon"></section>
   <aside class="venir" aria-label="Rejoindre"><div data-qr></div><p>Pour venir, scanne<br>ou va sur <b data-adresse></b></p><p class="grand-code" data-code></p></aside>
 </main>
@@ -59,6 +59,11 @@
     <button id="ouvrir-ver">Mon ver et mon nom</button><button data-plein>Plein écran</button><button id="sur-tele">Afficher sur une télé</button><button data-admin hidden>Gérer les jeux</button>
     <button id="partir" class="danger">Quitter le salon</button>
   </section>
+</dialog>
+<dialog id="mur" class="mur" aria-label="Tous les jeux">
+  <div class="outils"><h2>Tous les jeux</h2><input id="chercher" type="search" placeholder="Chercher un jeu" aria-label="Chercher un jeu" autocomplete="off" spellcheck="false"><label class="tri">Trier <select id="tri"></select></label><button id="fermer-mur" class="fort">Fermer</button></div>
+  <div id="filtres-mur" class="puces" role="group" aria-label="Sortes de jeux"></div>
+  <div id="tous" class="tous"></div>
 </dialog>
 <dialog id="fiche" class="fiche"></dialog>
 <dialog id="ver" class="carte"></dialog>
