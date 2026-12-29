@@ -25,7 +25,8 @@ Il y a deux sortes de jeux : **chacun son écran**, et **un seul écran**, où l
 | --- | --- | --- |
 | Avant | Dire son envie, « Je suis prêt » ou « Je regarde cette fois » | Choisir le jeu, commencer sans ceux qui manquent |
 | En arrivant dans le jeu | Voir ce que le maître du salon choisit | Régler la partie (carte, robots, championnat…), puis la lancer |
-| Pendant, dans « Menu » | Continuer, voir les gens, quitter le salon (les autres continuent) | Recommencer, passer à un autre jeu |
+| Pendant, dans la barre du haut | Revoir comment on joue, inviter | « Quitter le jeu » (tout le monde revient au salon), recommencer, changer de jeu |
+| Pendant, dans « Menu » | Continuer, voir les gens, quitter le salon (les autres continuent) | Les mêmes raccourcis, pratique sur téléphone |
 | Les gens | Proposer un autre maître du salon | Donner son rôle, sortir quelqu'un, fermer le salon, éteindre les télés |
 
 Le maître du salon est celui qui l'a créé. **Pour en changer**, il touche un nom dans « Menu » et donne son rôle, ou n'importe qui propose quelqu'un : ceux qui sont là depuis au moins deux minutes votent, et ça passe dès que plus de la moitié dit oui. S'il s'en va, le plus ancien le remplace jusqu'à son retour.

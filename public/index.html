@@ -39,8 +39,15 @@
 
 <div id="jeu" class="jeu" hidden>
   <header class="barre-jeu">
-    <button data-menu>Menu</button><b id="nom-jeu"></b><span class="venir-jeu">Pour jouer aussi : <b data-adresse></b>, code <b data-code></b></span><span id="sans-ecran" class="alerte" hidden>La télé est éteinte</span><span id="manche" role="status"></span>
-    <button id="rejouer" class="fort" hidden>Rejouer</button><button id="retour" hidden>Changer de jeu</button><button data-plein>Plein écran</button>
+    <button id="retour" hidden><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Quitter le jeu</button><b id="nom-jeu"></b><span class="venir-jeu">Pour jouer aussi : <b data-adresse></b>, code <b data-code></b></span><span id="sans-ecran" class="alerte" hidden>La télé est éteinte</span><span id="manche" role="status"></span>
+    <nav class="raccourcis" aria-label="Raccourcis">
+      <button id="rejouer" hidden><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v4.500h4.500"/></svg><span>Recommencer</span></button>
+      <button id="autre-jeu" hidden><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>Changer de jeu</button>
+      <button id="aide-jeu"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 17.500v.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"/></svg>Comment on joue ?</button>
+      <button id="inviter-jeu"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6.500 7-6.500s7 2.500 7 6.500M19 8v6M16 11h6"/></svg>Inviter</button>
+      <button data-plein><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Plein écran</button>
+      <button data-menu>Menu</button>
+    </nav>
   </header>
   <div id="cadre" class="cadre"><p class="charge">Chargement du jeu…</p></div>
 </div>
@@ -51,8 +58,8 @@
 
 <dialog id="menu" class="menu" aria-label="Menu">
   <div class="tete"><h2>Menu</h2><button data-ferme class="fort" id="continuer">Fermer</button></div>
-  <button id="ouvrir-ver" class="ligne profil"><span id="moi-ver"></span><b id="moi-nom"></b><span>Changer mon nom ou mon personnage</span></button>
   <div id="menu-jeu"></div>
+  <button id="ouvrir-ver" class="ligne profil"><span id="moi-ver"></span><b id="moi-nom"></b><span>Changer mon nom ou mon personnage</span></button>
   <div class="tuiles">
     <button id="menu-inviter"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6.500 7-6.500s7 2.500 7 6.500M19 8v6M16 11h6"/></svg><b>Inviter des amis</b><span>Le code est <strong data-code></strong></span></button>
     <button id="sur-tele"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v12H3zM8 21h8"/></svg><b>Montrer sur une télé</b><span>Le salon en grand, pour tout le monde</span></button>

@@ -139,7 +139,7 @@ function montrer(m) {
     if (m.gens.length > avant.gens.length) musique.son("arrive"); else if (m.gens.length < avant.gens.length) musique.son("parti");
     if (m.table && m.table.slug !== avant.table?.slug && !m.table.enJeu) musique.son("table");
     if (avant.chef && m.chef && avant.chef !== m.chef) avis(suisChef() ? `Tu es maintenant le maître du salon. ${m.partie ? "La partie continue." : "C'est toi qui choisis le jeu."}` : `${nomChef()} est maintenant le maître du salon.${m.partie ? " La partie continue." : ""}`);
-    if (avant.partie && !m.partie && !quitteExpres) avis(m.table && m.table.slug !== avant.table.slug ? `On change de jeu : ${jeuDe(m.table.slug)?.nom} !` : m.table ? "La partie est terminée." : `${nomChef()} choisit un autre jeu.`);
+    if (avant.partie && !m.partie && !quitteExpres) avis(m.table && m.table.slug !== avant.table.slug ? `On change de jeu : ${jeuDe(m.table.slug)?.nom} !` : m.table ? "La partie est terminée." : `${nomChef()} a quitté le jeu : retour au salon.`);
   }
   // Un jeu vient d'être choisi ou quitté : on oublie ce qu'on regardait de son côté.
   if (avant?.table?.slug !== m.table?.slug) { regle = null; vise = m.table?.slug && suisChef() ? m.table.slug : null; }
@@ -314,7 +314,7 @@ function menu() {
   const chef = suisChef(), enJeu = !!etat.partie, j = jeuDe(etat.table?.slug); $("continuer").textContent = enJeu && !ecran ? "Continuer à jouer" : "Fermer";
   if (moi && !ecran) { peindre($("moi-ver"), dessiner(moi.look)); $("moi-nom").textContent = moi.nom; }
   const suivants = ranger("tout").filter((x) => x !== j && x.enLigne);
-  peindre($("menu-jeu"), (enJeu && j && !ecran ? '<button class="ligne" data-m="fiche"><b>Comment on joue ?</b><span>Le but, les règles et les touches.</span></button>' : "") + (enJeu && (chef || ecran) ? `<button class="ligne" data-m="arreter"><b>Recommencer</b><span>Tout le monde se prépare pour une nouvelle partie de ${e(j.nom)}.</span></button>${chef && suivants.length ? `<section class="passer"><h2>Passer à un autre jeu</h2><div>${suivants.slice(0, 6).map((x) => `<button data-m="suivant" data-slug="${x.slug}"><span class="vignette" style="--c:${teinte(x.couleur, 0.115)};${image(x)}">${x.vignette ? "" : e(x.nom[0])}</span>${e(x.nom)}</button>`).join("")}</div>${suivants.length > 6 ? '<button data-m="mur">Voir tous les jeux</button>' : ""}</section>` : ""}` : enJeu ? `<p class="note">${e(nomChef())}, le maître du salon, peut changer de jeu.</p>` : ""));
+  peindre($("menu-jeu"), (enJeu && chef && !ecran ? '<button class="ligne quitter-jeu" data-m="salle"><b>Quitter le jeu</b><span>La partie s\'arrête, et tout le monde revient au salon.</span></button>' : "") + (enJeu && j && !ecran ? '<button class="ligne" data-m="fiche"><b>Comment on joue ?</b><span>Le but, les règles et les touches.</span></button>' : "") + (enJeu && (chef || ecran) ? `<button class="ligne" data-m="arreter"><b>Recommencer</b><span>Tout le monde se prépare pour une nouvelle partie de ${e(j.nom)}.</span></button>${chef && suivants.length ? `<section class="passer"><h2>Passer à un autre jeu</h2><div>${suivants.slice(0, 6).map((x) => `<button data-m="suivant" data-slug="${x.slug}"><span class="vignette" style="--c:${teinte(x.couleur, 0.115)};${image(x)}">${x.vignette ? "" : e(x.nom[0])}</span>${e(x.nom)}</button>`).join("")}</div>${suivants.length > 6 ? '<button data-m="mur">Voir tous les jeux</button>' : ""}</section>` : ""}` : enJeu ? `<p class="note">${e(nomChef())}, le maître du salon, peut changer de jeu.</p>` : ""));
   peindre($("menu-gens"), (!ecran && etat.gens.length > 1 ? `<p class="note">Touche un nom pour ${chef ? "lui donner ta place de maître, ou le sortir du salon" : "le proposer comme maître du salon"}.</p>` : "") + etat.gens.map((g) => {
     const lui = g.id !== moi?.id, sur = ouvert === g.id && lui && !ecran;
     return `<div class="personne${sur ? " sur" : ""}"><button data-m="ouvrir" data-qui="${g.id}" data-cle="p-${g.id}" ${lui && !ecran ? `aria-expanded="${sur}"` : "disabled"}>${ver(g)}<b>${e(g.nom)}${lui ? "" : " (toi)"}</b>${g.id === etat.chef ? `<span class="maitre">${COURONNE}maître</span>` : g.la ? "" : '<span class="note">déconnecté</span>'}</button>
@@ -329,7 +329,7 @@ $("menu").onclick = (ev) => {
   if (ev.target === $("menu") || ev.target.closest("[data-ferme]")) return $("menu").close();
   const b = ev.target.closest("[data-m]"); if (!b) return; const { m, qui, slug } = b.dataset;
   if (m === "ouvrir") { ouvert = ouvert === qui ? null : qui; return menu(); }
-  if (m === "mur") { $("menu").close(); return ouvrirMur(); } if (m === "fiche") { $("menu").close(); return void ouvrirFiche(jeuDe(etat.table?.slug)); } if (m === "arreter") return void sortirDuJeu("arreter"); if (m === "suivant") return void sortirDuJeu("choisir", slug);
+  if (m === "mur") { $("menu").close(); return ouvrirMur(); } if (m === "fiche") { $("menu").close(); return void ouvrirFiche(jeuDe(etat.table?.slug)); } if (m === "arreter" || m === "salle") return void sortirDuJeu(m); if (m === "suivant") return void sortirDuJeu("choisir", slug);
   dire({ t: m, qui: qui === "moi" ? moi.id : qui, ...(m === "sortir" && { bloquer: $("bloquer").checked }), ...(m === "fermer" && { v: !etat.ferme }) }); if (m === "proposer") $("menu").close();
 };
 $("menu-inviter").onclick = () => { $("menu").close(); $("inviter").click(); };
@@ -367,7 +367,9 @@ function ouvrirCadre(p, session) {
   cadre = { id: p.id, slug: p.slug, f, code: p.code }; $("cadre").append(f); $("jeu").hidden = false; $("nom-jeu").textContent = f.title; $("manche").textContent = ""; majCadre(p);
 }
 function majCadre(p) {
-  const t = etat.table, fini = !!t.bilan && (ecran || suisChef()); $("rejouer").hidden = !fini; $("retour").hidden = !fini || ecran; $("sans-ecran").hidden = p.role !== "manette" || etat.ecrans > 0;
+  const t = etat.table, chef = suisChef() && !ecran, fini = !!t.bilan; $("retour").hidden = $("autre-jeu").hidden = !chef;
+  // La partie est finie : « Rejouer » est ce qu'on cherche. Avant, il recommence tout.
+  $("rejouer").hidden = !chef && !(ecran && fini); $("rejouer").classList.toggle("fort", fini); document.querySelector(".barre-jeu").classList.toggle("finie", fini); $("rejouer").querySelector("span").textContent = fini ? "Rejouer" : "Recommencer"; $("sans-ecran").hidden = p.role !== "manette" || etat.ecrans > 0;
   if (son && !suisChef()) arreterSon();
   if (p.code && p.code !== cadre.code) { cadre.code = p.code; cadre.f.contentWindow?.postMessage({ hub: "code", code: p.code }, "*"); }
   if (t.bilan && t.bilan.cle !== cadre.bilan) { cadre.bilan = t.bilan.cle; $("manche").textContent = `${gagnants(t.bilan)}${suisChef() || ecran ? "" : ` ${nomChef()} choisit la suite.`}`; }
@@ -414,13 +416,14 @@ async function partagerSon(port) {
     for (const p of flux.getTracks()) p.onended = () => son === moi && arreterSon();
   } catch { if (son !== moi) return; son = null; couper(); void moi.ctx?.close(); refuser("Le son n'a pas pu être lu."); }
 }
-/** Seul le maître du salon arrête le jeu, et il emmène tout le monde. « arreter » : on se prépare à rejouer ; « salle » : on choisit un autre jeu ; ou directement le jeu suivant. */
+/** Seul le maître du salon arrête le jeu, et il emmène tout le monde. « arreter » : on se prépare à rejouer ; « salle » : on revient au salon, devant tous les jeux ; ou directement le jeu suivant. */
 async function sortirDuJeu(quoi, slug) {
   if (!ecran && !suisChef()) return avis(`C'est ${nomChef()}, le maître du salon, qui peut arrêter le jeu.`);
-  if (etat.partie && !etat.table?.bilan && !(await demander("La partie en cours s'arrête pour tout le monde.", slug ? `Passer à ${jeuDe(slug).nom}` : quoi === "salle" ? "Changer de jeu" : "Arrêter la partie"))) return;
+  if (etat.partie && !etat.table?.bilan && !(await demander(quoi === "salle" ? (etat.gens.some((g) => g.la && g.id !== moi?.id) ? "La partie s'arrête, et tout le monde revient au salon." : "La partie s'arrête, et tu reviens au salon.") : "La partie en cours s'arrête pour tout le monde.", slug ? `Passer à ${jeuDe(slug).nom}` : quoi === "salle" ? "Quitter le jeu" : "Recommencer"))) return;
   quitteExpres = true; if ($("menu").open) $("menu").close(); dire(slug ? { t: "choisir", slug } : { t: quoi });
 }
-$("retour").onclick = () => void sortirDuJeu("salle"); $("rejouer").onclick = () => void sortirDuJeu("arreter");
+$("retour").onclick = () => void sortirDuJeu("salle"); $("rejouer").onclick = () => void sortirDuJeu("arreter"); $("autre-jeu").onclick = ouvrirMur;
+$("aide-jeu").onclick = () => void ouvrirFiche(jeuDe(etat.table?.slug)); $("inviter-jeu").onclick = () => $("inviter").click();
 document.querySelectorAll("[data-plein]").forEach((b) => (b.onclick = () => { if ($("menu").open) $("menu").close(); (document.fullscreenElement ? document.exitFullscreen() : (ecran || !cadre ? document.documentElement : $("jeu")).requestFullscreen()).catch(() => avis("Plein écran indisponible ici.")); }));
 
 // --- Musique
