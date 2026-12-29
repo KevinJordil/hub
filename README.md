@@ -15,7 +15,7 @@ Un seul site pour tous nos mini-jeux : on se retrouve dans un salon, on choisit 
 
 **Chacun chez soi.** « Créer un salon », puis « Inviter » : envoie le lien à tes amis. Un clic dessus les amène directement dans ton salon, même s'ils étaient dans un autre.
 
-**Tous dans la même pièce, avec un beamer ou une télé.** Sur l'ordinateur branché à la télé : « Ouvrir un salon sur une télé ». Elle affiche un carré à scanner, puis le salon ; chacun entre avec son téléphone, et tout se choisit depuis les téléphones. Pour un salon déjà ouvert : « Menu », puis « Afficher sur une télé ».
+**Tous dans la même pièce, avec un beamer ou une télé.** Sur l'ordinateur branché à la télé : « Ouvrir un salon sur une télé ». Elle affiche un carré à scanner, puis le salon ; chacun entre avec son téléphone, et tout se choisit depuis les téléphones. Pour un salon déjà ouvert : « Menu », puis « Montrer sur une télé ».
 
 Il y a deux sortes de jeux : **chacun son écran**, et **un seul écran**, où le jeu est sur la télé et les téléphones servent de manettes. Les jeux à un seul écran ont leur rayon, « Télé ». Les quatre premiers sont de la première sorte. Apex Rush, Colosses et High Tide se jouent sur ordinateur ; P'tites Cordes se joue aussi au doigt.
 
@@ -23,7 +23,8 @@ Il y a deux sortes de jeux : **chacun son écran**, et **un seul écran**, où l
 
 | | Tout le monde | Le maître du salon |
 | --- | --- | --- |
-| Avant | Dire son envie, « Je suis prêt » ou « Je regarde cette fois » | Choisir le jeu et ses réglages, commencer sans ceux qui manquent |
+| Avant | Dire son envie, « Je suis prêt » ou « Je regarde cette fois » | Choisir le jeu, commencer sans ceux qui manquent |
+| En arrivant dans le jeu | Voir ce que le maître du salon choisit | Régler la partie (carte, robots, championnat…), puis la lancer |
 | Pendant, dans « Menu » | Continuer, voir les gens, quitter le salon (les autres continuent) | Recommencer, passer à un autre jeu |
 | Les gens | Proposer un autre maître du salon | Donner son rôle, sortir quelqu'un, fermer le salon, éteindre les télés |
 
@@ -33,7 +34,7 @@ Le maître du salon est celui qui l'a créé. **Pour en changer**, il touche un 
 
 **Rester entre soi** : « Menu », puis « Fermer le salon ». Ceux qui y étaient peuvent toujours revenir, personne d'autre n'entre.
 
-**Changer d'appareil.** « Menu », « Mon ver et mon nom », puis « Faire un lien » : il ouvre ton ver et ta place sur l'autre appareil. Il sert une fois, pendant un quart d'heure.
+**Changer d'appareil.** « Menu », ton nom tout en haut, puis « Faire un lien » : il ouvre ton personnage et ta place sur l'autre appareil. Il sert une fois, pendant un quart d'heure.
 
 ## Installer
 
@@ -51,11 +52,12 @@ Pour les dépôts privés, connecte le serveur à GitHub (`gh auth login`), puis
 
 Le mot de passe de l'admin se choisit sur le serveur, aussi si on l'a oublié : `sh mot-de-passe.sh`. Ensuite, sur la page d'accueil du site : « Admin ».
 
-## Gérer les jeux
+## L'admin
 
 | Je veux | Je fais |
 | --- | --- |
-| Ajouter un jeu | « Admin », ou « Gérer les jeux » dans le menu, coller l'adresse `https://github.com/…`, « Ajouter ce jeu » |
+| Voir qui est là | « Admin », sur la page d'accueil ou dans « Menu ». « Salons » montre chaque salon ouvert, qui est dedans, et à quoi il joue. Personne d'autre que l'admin ne le voit |
+| Ajouter un jeu | « Admin », « Jeux », coller l'adresse `https://github.com/…`, « Ajouter ce jeu » |
 | Mettre un jeu à jour | « Mettre à jour » à côté du jeu. Le hub regarde toutes les cinq minutes s'il y a du neuf |
 | Revenir d'une mise à jour ratée | Rien : si la nouvelle version ne démarre pas, l'ancienne continue de tourner, et l'erreur est affichée |
 
@@ -65,7 +67,7 @@ Les règles à respecter, et comment préparer un jeu : [docs/AJOUTER-UN-JEU.md]
 
 ## Mettre à jour le hub, sauvegarder
 
-« Admin », puis « Mettre à jour le Hub » : il prend la dernière version de `main`, l'essaie, et ne remplace l'ancienne que si elle démarre. Ou, sur le serveur :
+« Admin », « Le Hub », puis « Mettre à jour le Hub » : il prend la dernière version de `main`, l'essaie, et ne remplace l'ancienne que si elle démarre. Ou, sur le serveur :
 
 ```sh
 git pull && docker compose up -d --build

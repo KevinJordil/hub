@@ -20,7 +20,7 @@ type Table = {
   /** Pendant une partie : ceux qui y jouent, et celui qui l'ouvre pour les autres. */
   places: Map<string, Place>; hote: string;
   /** null : on attend. Sinon la partie, et ce que l'hôte a partagé pour que les autres y entrent. */
-  partie: { id: string; code: string | null; manches: number; fermee: boolean | null; ecran: Record<string, string> } | null;
+  partie: { id: string; code: string | null; manches: number; fermee: boolean | null; ecran: Record<string, string>; debut: number } | null;
   bilan: { cle: string; liste: (Resultat & { nom: string; couleur: string })[] } | null;
 };
 
@@ -59,7 +59,7 @@ export class Salle {
   ecrans = new Set<Sortie>(); private dernierChef: string | null = null; base: Base; jeux: Jeux; code: string; version: string; vide = Date.now(); private prevu: NodeJS.Timeout | null = null;
   private minuteur = setInterval(() => this.battre(), 1000).unref();
   constructor(base: Base, jeux: Jeux, code: string, version = "") { this.base = base; this.jeux = jeux; this.code = code; this.version = version; }
-  private eteinte = false;
+  readonly ouvert = Date.now(); private eteinte = false;
   fermer() { this.eteinte = true; clearInterval(this.minuteur); if (this.prevu) clearTimeout(this.prevu); }
 
   // --- Arriver, partir
@@ -171,7 +171,7 @@ export class Salle {
     if (!this.blocage(t)) this.commencer(t, chef, qui);
   }
   private commencer(t: Table, chef: string, qui: string[]) {
-    t.partie = { id: id(9), code: null, manches: 0, fermee: null, ecran: {} }; t.bilan = null; t.hote = qui.includes(chef) ? chef : qui[0]; this.envies.clear();
+    t.partie = { id: id(9), code: null, manches: 0, fermee: null, ecran: {}, debut: Date.now() }; t.bilan = null; t.hote = qui.includes(chef) ? chef : qui[0]; this.envies.clear();
     for (const [q, p] of this.presents) if (qui.includes(q)) this.asseoir(t, p.joueur); else t.laisses.add(q);
   }
 
@@ -279,6 +279,14 @@ export class Salle {
   vider(slug: string) { const t = this.table; if (t?.slug === slug && t.partie) this.reposer(t); this.changer(); }
 
   // --- Raconter
+  /** Pour l'admin : ce qui se passe ici, et avec qui. */
+  resume() {
+    const t = this.table, chef = this.chef, nom = (slug?: string | null) => (slug ? (this.jeux.liste.get(slug)?.nom ?? slug) : null);
+    return {
+      code: this.code, ouvert: this.ouvert, ferme: !!this.connus, ecrans: this.ecrans.size, jeu: nom(t?.slug), depuis: t?.partie?.debut ?? null, regarde: t ? null : nom(this.regarde),
+      gens: [...this.presents.values()].map((p) => ({ nom: p.joueur.nom, look: p.joueur.look, la: p.lignes.size > 0, tel: p.tel, arrive: p.arrive, chef: p.joueur.id === chef, joue: !!t?.partie && t.places.has(p.joueur.id), pret: !!t && !t.partie && t.prets.has(p.joueur.id), regarde: !!t && !t.partie && t.passe.has(p.joueur.id) })),
+    };
+  }
   private couleurDe(qui: string) { return this.presents.get(qui)?.joueur.look.couleur ?? "#888888"; }
   private commun() {
     const x = this.table;

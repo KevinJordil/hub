@@ -86,12 +86,6 @@ C'est le seul endroit où le hub va chercher ce qu'il montre du jeu : sa fiche, 
   "commandes": [
     { "action": "Tourner", "ordinateur": "← →", "telephone": "Glisser le doigt" },
     { "action": "Sauter", "ordinateur": "Espace", "telephone": "Toucher" }
-  ],
-  "options": [
-    { "id": "carte", "nom": "Carte", "defaut": "foret", "choix": [
-      { "valeur": "foret", "nom": "La forêt" },
-      { "valeur": "ville", "nom": "La ville" }
-    ] }
   ]
 }
 ```
@@ -121,7 +115,6 @@ C'est le seul endroit où le hub va chercher ce qu'il montre du jeu : sa fiche, 
 | `ecran` | `"chacun"` (d'origine) : chacun joue sur son écran. `"commun"` : le jeu est sur la télé, les téléphones servent de manettes. Voir [plus bas](#un-jeu-à-un-seul-écran). |
 | `telephone` | `true` si ça se joue bien au doigt, `"paysage"` s'il faut tourner le téléphone. Sinon, le hub prévient ceux qui sont sur téléphone. |
 | `enCours` | `false` si on ne peut pas entrer quand la partie a commencé |
-| `options` | Les réglages choisis avant la partie. Ton jeu les reçoit dans `hub.options`. |
 | `son` | `true` si le jeu se joue sur la musique du maître du salon : voir `hub.partagerSon()` |
 
 **Au besoin, pour le conteneur** : `port` (si ce n'est pas 8080), `memoire` (`"512m"` d'origine, `"1024m"` au plus), `env` (des variables, jamais de secret), `donnees: true` (un dossier `/data` qui survit aux mises à jour).
@@ -135,11 +128,23 @@ Dans la page du jeu, le hub ajoute `window.hub`. **Pas de pseudo à demander, pa
 | `hub.partie` | L'identifiant de la partie. Tous ceux qui ont le même jouent ensemble. |
 | `hub.moi` | `{ id, nom, couleur, hote }` |
 | `hub.joueurs` | Tous ceux qui jouent, au moment d'entrer : tout le salon |
-| `hub.options` | Les réglages choisis, par exemple `{ "carte": "foret" }` |
 | `hub.fini(resultats)` | La partie est finie : `[{ id, score }]`, ou `[{ id, rang }]`. À la place de `id`, tu peux donner `nom`. |
 | `hub.quitter()` | Retour au salon du jeu, pour tout le monde. Seul le maître du salon le peut. |
 | `hub.partagerSon()` | Le son d'un onglet du maître du salon (voir [plus bas](#un-jeu-qui-écoute-la-musique)) |
 | `hub.fermer()` | Plus personne ne peut entrer dans cette partie. `hub.fermer(false)` : on peut de nouveau. |
+
+### Les réglages se font dans ton jeu
+
+Carte, robots, championnat, niveau… : le hub n'en sait rien. Tu peux donc en ajouter ou en changer sans toucher à `hub/`. S'il y a quelque chose à choisir, **ton jeu s'ouvre sur son écran de réglages, il ne démarre pas tout seul** :
+
+- `hub.moi.hote` est vrai pour le maître du salon : lui seul règle et lance. Si l'hôte s'en va, un autre joueur prend sa place.
+- Tout est déjà choisi en arrivant, robots compris : on peut lancer sans rien changer.
+- Un grand titre lui dit quoi faire : « Règle la partie, puis lance-la ». Un seul gros bouton : « Lancer la partie ».
+- Les autres voient ses choix en direct, et qui on attend : « Léo règle la partie ». Rien à toucher, pas de deuxième « Je suis prêt » : ils l'ont déjà dit dans le salon.
+- Des images et des boutons, pas des listes déroulantes. Les gens ne connaissent pas ton jeu : une phrase courte explique chaque mode.
+- À la fin, le maître du salon a « Rejouer » et « Changer les réglages ».
+
+Un jeu sans réglages peut démarrer dès que tout le monde est là. Les anciennes fiches avec `options` marchent encore, mais n'en écris plus.
 
 ### Un jeu neuf
 
@@ -227,11 +232,12 @@ npm install
 npm run essayer -- ../mon-jeu http://localhost:3000
 ```
 
-La commande dit ce qui manque dans ta fiche et ce qui ne respecte pas les règles. Puis ouvre `http://localhost:8080` et crée un salon. Pour le deuxième joueur, ouvre le lien du salon dans une fenêtre privée. Pour un jeu à un seul écran : « Menu », puis « Afficher sur une télé ». À vérifier :
+La commande dit ce qui manque dans ta fiche et ce qui ne respecte pas les règles. Puis ouvre `http://localhost:8080` et crée un salon. Pour le deuxième joueur, ouvre le lien du salon dans une fenêtre privée. Pour un jeu à un seul écran : « Menu », puis « Montrer sur une télé ». À vérifier :
 
 - [ ] « La fiche est complète », et rien à corriger
 - [ ] « Comment on joue ? » suffit à quelqu'un qui n'a jamais vu le jeu
 - [ ] À deux, on arrive ensemble dans la même partie
+- [ ] S'il y a des réglages : le maître du salon les voit en arrivant, les autres voient ses choix, et lui seul lance
 - [ ] Je ferme l'onglet en pleine partie, je reviens : je retrouve ma place
 - [ ] « Recommencer » : tout le monde redit « Je suis prêt », et une nouvelle partie démarre
 - [ ] Quelqu'un entre en cours de partie (ou `enCours` est à `false`)

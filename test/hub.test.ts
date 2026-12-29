@@ -77,6 +77,11 @@ test("admin : un seul mot de passe, choisi avec le code, et tout est fermé aux 
   const a = await poster("admin/choisir", { code: "ouvre-toi-sesame", mdp: "motdepasse" }); assert.equal(a.code, 200); assert.match(a.brut, /HttpOnly; SameSite=Strict/); assert.equal((await poster("admin/choisir", { code: "ouvre-toi-sesame", mdp: "motdepasse2" })).code, 403, "le code ne sert qu'une fois");
   assert.equal((await admin(a.cookie)).status, 200); const b = await poster("admin/entrer", { mdp: "motdepasse" }); assert.equal(b.code, 200); assert.equal((await moiDe(b.cookie)).admin, true);
   const c = await poster("admin/choisir", { mdp: "vingt-caracteres-ok!" }, a.cookie); assert.equal(c.code, 200); assert.equal((await admin(b.cookie)).status, 403, "changer le mot de passe ferme les autres sessions");
+  // Ce que voit l'admin, et lui seul : les salons, qui est dedans, et ce qui s'y passe.
+  const code = await salonNeuf(), ana = await Ami.neuf("Ana", code), bob = await Ami.neuf("Bob", code), tele = await Ami.ecran(code), vu = async () => ((await (await admin(c.cookie)).json()) as any).salons.find((x: any) => x.code === code);
+  let s = await vu(); assert.deepEqual([s.jeu, s.depuis, s.ecrans, s.gens.map((g: any) => [g.nom, g.chef, g.la, g.joue])], [null, null, 1, [["Ana", true, true, false], ["Bob", false, true, false]]]);
+  await jouer("faux", [ana, bob]); s = await vu(); assert.equal(s.jeu, "Faux"); assert.ok(s.depuis <= Date.now() && s.gens.every((g: any) => g.joue)); assert.doesNotMatch(JSON.stringify(s), new RegExp(ana.id), "pas d'identifiants");
+  bob.tuer(); await attendre(() => !salle(code).presents.get(bob.id)!.lignes.size); assert.equal((await vu()).gens[1].la, false); for (const x of [ana, tele]) x.tuer();
   await poster("admin/sortir", {}, c.cookie); assert.equal((await admin(c.cookie)).status, 403);
   let dernier = 0; for (let i = 0; i < 17; i++) dernier = (await poster("admin/entrer", { mdp: "faux" })).code; assert.equal(dernier, 429);
 });
