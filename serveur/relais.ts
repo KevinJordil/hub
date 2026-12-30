@@ -76,6 +76,8 @@ export class Relais {
     const amont = http.request({ host: cible.hostname, port: cible.port || 80, path: v.chemin, method: req.method, headers, timeout: 30_000 }, (r) => {
       const code = r.statusCode ?? 502; if (code < 200 || code > 599) { r.destroy(); return dire(502, "Le jeu ne répond pas."); }
       const h: http.OutgoingHttpHeaders = {}; for (const k of GARDES) if (r.headers[k] !== undefined) h[k] = r.headers[k];
+      // Le code d'un jeu change à chaque mise à jour. « private » : personne n'en garde une vieille copie en route.
+      const garde = String(h["cache-control"] ?? ""); if (/no-cache|max-age=0\b/.test(garde) ? !/private|no-store/.test(garde) : !garde && /\.(m?js|css|json|wasm)$/.test(v.chemin.split("?")[0])) h["cache-control"] = "private, no-cache";
       Object.assign(h, cadre);
       if (typeof h.location === "string") h.location = this.renvoi(h.location, v.slug, jeu);
       if (page && /text\/html/.test(String(h["content-type"] ?? "")) && req.method === "GET" && !h["content-encoding"]) return this.refaire(r, res, h, (t) => this.injecter(jeu, t));

@@ -21,7 +21,7 @@ const SITE = ["index.html", "hub.css", "hub.js", "vitrine.js", "ver.js", "qr.js"
 const PAQUETS: Record<string, string> = { "qr.js": "qrcode-generator", "lexend.woff2": "@fontsource-variable/lexend/files/lexend-latin-wght-normal.woff2" };
 const GARDE = {
   "content-security-policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
-  "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "cache-control": "no-cache",
+  "x-content-type-options": "nosniff", "referrer-policy": "same-origin", "cache-control": "private, no-cache",
 };
 /** Un fichier d'un jeu ouvert tout seul dans un onglet ne doit rien pouvoir lancer sur le domaine du hub (une image SVG peut contenir du code). */
 const FICHIER_DE_JEU = { "content-security-policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'" };
@@ -37,11 +37,13 @@ export async function demarrer(r: Reglages) {
   // Le mot de passe admin se choisit avec ce code : écrit dans le journal au premier démarrage, ou fixé dans .env (utile aussi si on l'a oublié).
   // Il ne sert qu'une fois : resté dans .env, il ne redonne pas l'admin au redémarrage suivant.
   let codeAdmin = r.codeAdmin && !base.codeUse(r.codeAdmin) ? r.codeAdmin : base.adminPret ? null : randomBytes(5).toString("hex");
-  const site = new Map(SITE.map((nom) => { const corps = readFileSync(PAQUETS[nom] ? fileURLToPath(import.meta.resolve(PAQUETS[nom])) : join(PUBLIC, nom)), type = TYPES[nom.split(".").pop()!]; return [`/${nom === "index.html" ? "" : nom}`, { corps, type, zip: /text|svg/.test(type) ? gzipSync(corps) : null }]; }));
-
+  const lus = new Map(SITE.map((nom) => [nom, readFileSync(PAQUETS[nom] ? fileURLToPath(import.meta.resolve(PAQUETS[nom])) : join(PUBLIC, nom))]));
   // Change avec le site : une page ouverte avant une mise à jour sait qu'elle doit se recharger.
-  const empreinte = createHash("sha256"); for (const [nom, p] of site) empreinte.update(nom).update(p.corps);
+  const empreinte = createHash("sha256"); for (const [nom, corps] of lus) empreinte.update(nom).update(corps);
   const version = empreinte.digest("hex").slice(0, 12), salons = new Salons(base, jeux, version);
+  // Chaque fichier est appelé avec la version (« /hub.js?v=… ») : une copie d'avant la mise à jour, gardée en route ou par le navigateur, ne peut plus servir.
+  const dater = (nom: string, corps: Buffer) => (/\.(html|js|css)$/.test(nom) && !PAQUETS[nom] ? Buffer.from(corps.toString().replace(/(["'(])\/([a-z0-9]+\.(?:js|css|woff2))(?=["')])/g, (tout, avant, f) => (lus.has(f) ? `${avant}/${f}?v=${version}` : tout))) : corps);
+  const site = new Map([...lus].map(([nom, lu]) => { const corps = dater(nom, lu), type = TYPES[nom.split(".").pop()!]; return [`/${nom === "index.html" ? "" : nom}`, { corps, type, zip: /text|svg/.test(type) ? gzipSync(corps) : null }]; }));
 
   // --- Trop d'essais ratés : on attend cinq minutes. Large, car toute une maison partage la même adresse.
   const rates = new Map<string, number>(), oubli = setInterval(() => rates.clear(), 5 * 60_000).unref(), menage = setInterval(() => { for (const code of salons.ouverts.keys()) base.salon(code); base.nettoyer(); }, 24 * 3600_000).unref();
@@ -119,11 +121,11 @@ export async function demarrer(r: Reglages) {
         return json(200, corps, { "set-cookie": Object.entries(cookies).map(([nom, v]) => `${nom}=${v}; Path=/; HttpOnly; SameSite=${nom === "hub" ? "Lax" : "Strict"}; Max-Age=${!v ? 0 : nom === "hub" ? 31536000 : 2592000}${sur}`) });
       }
       if (req.method !== "GET" && req.method !== "HEAD") return json(405, {});
-      // /s/CODE : le salon ; /e/CODE : le même sur un grand écran. La page s'y retrouve toute seule.
-      const page = site.get(/^\/[se]\/[a-z]{4}$/i.test(chemin) ? "/" : chemin);
+      // /s/CODE : le salon ; /e/CODE : le même sur un grand écran ; /admin : la page admin. La page s'y retrouve toute seule.
+      const page = site.get(/^\/([se]\/[a-z]{4}|admin(\/(jeux|reglages))?)$/i.test(chemin) ? "/" : chemin);
       if (page) {
         const zip = page.zip && /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
-        return repondre(200, page.type, zip ? page.zip! : page.corps, { vary: "accept-encoding", ...(zip && { "content-encoding": "gzip" }), ...(/\.woff2$/.test(chemin) && { "cache-control": "public, max-age=604800" }) });
+        return repondre(200, page.type, zip ? page.zip! : page.corps, { vary: "accept-encoding", ...(zip && { "content-encoding": "gzip" }), ...(url.searchParams.get("v") === version && { "cache-control": "public, max-age=31536000, immutable" }) });
       }
       if (chemin === "/sante") return json(200, { ok: true, salons: salons.ouverts.size, jeux: [...jeux.liste.values()].filter((j) => j.enLigne).length });
       if (chemin === "/api/moi") return json(200, { moi, choix: LOOK, salon: moi && (salons.ouEst(moi.id)?.code ?? null), admin: !!admin, adminPret: base.adminPret, version });

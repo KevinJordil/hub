@@ -70,6 +70,13 @@ test("joueurs : un pseudo suffit, l'appareil se souvient, le lien personnel sert
   await poster("oublier", {}, b.cookie); assert.equal((await moiDe(b.cookie)).moi, null); assert.equal((await moiDe(a.cookie)).moi.nom, "Zoé2", "l'autre appareil n'est pas touché");
 });
 
+test("après une mise à jour, une vieille copie du site ne peut plus servir", async () => {
+  const { version } = (await (await fetch(`${base}/api/moi`)).json()) as any, page = await (await fetch(`${base}/`)).text(); assert.match(page, new RegExp(`/hub\\.js\\?v=${version}"`)); assert.match(page, new RegExp(`/hub\\.css\\?v=${version}"`));
+  const js = await (await fetch(`${base}/admin.js?v=${version}`)).text(); assert.match(js, new RegExp(`from "/hub\\.js\\?v=${version}"`), "tous les fichiers s'appellent avec la même version, sinon hub.js tournerait deux fois");
+  const garde = async (chemin: string) => (await fetch(base + chemin)).headers.get("cache-control"); assert.match((await garde(`/hub.js?v=${version}`))!, /immutable/);
+  for (const chemin of ["/", "/admin", "/admin/jeux", "/hub.js", "/hub.js?v=ancienne", "/cadre.js", "/jeux/faux/pont.js"]) assert.equal(await garde(chemin), "private, no-cache", chemin);
+  assert.equal((await fetch(`${base}/admin/autre`)).status, 404);
+});
 test("admin : un seul mot de passe, choisi avec le code, et tout est fermé aux autres", async () => {
   const joueur = await poster("moi", { nom: "Curieux" }), admin = (cookie: string) => fetch(`${base}/api/admin`, { headers: { cookie } });
   assert.equal((await admin(joueur.cookie)).status, 403); assert.equal((await poster("admin/jeu", { action: "ajouter", url: "https://x.y/a/b" }, joueur.cookie)).code, 403); assert.equal((await poster("admin/entrer", { mdp: "motdepasse" })).code, 401);

@@ -25,19 +25,23 @@ export const demander = (texte, oui) => new Promise((ok) => {
 });
 
 /** « ecran » : cette page montre le salon à tout le monde, sans y jouer. */
+const PAGE_ADMIN = /^\/admin(?:\/(jeux|reglages))?$/;
 let moi = null, etat = null, ws = null, essais = 0, salon = null, ecran = false, choix = null, estAdmin = false, admin = null, debut = null;
 const dire = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 
-// --- Où on est : / l'accueil, /s/CODE un salon, /e/CODE le même sur un grand écran
+// --- Où on est : / l'accueil, /s/CODE un salon, /e/CODE le même sur un grand écran, /admin la page admin
 const neuf = { look: null };
-function aller(chemin) { if (location.pathname !== chemin) history.pushState(null, "", chemin); void situer(); }
+export function aller(chemin) { if (location.pathname !== chemin) history.pushState(null, "", chemin); void situer(); }
 addEventListener("popstate", () => void situer());
 // Une page quittée peut rester en réserve dans le navigateur, connexion ouverte : on la ferme, et on repart à neuf si elle revient.
 addEventListener("pagehide", () => { if (ws) { ws.onclose = null; ws.close(); } fermerCadre(); });
 addEventListener("pageshow", (ev) => { if (ev.persisted) location.reload(); });
 const grandEcran = () => document.documentElement.classList.toggle("tele", ecran);
 async function situer() {
+  if (PAGE_ADMIN.test(location.pathname)) return void montrerAdmin(); // sans l'attendre : admin.js attend lui-même la fin de ce fichier
   const [, quoi, code] = /^\/([se])\/([a-z]{4})$/i.exec(location.pathname) ?? [];
+  // On revient de l'admin : le salon et le jeu n'ont pas bougé, derrière.
+  if (cacherAdmin() && etat && code?.toUpperCase() === salon && (quoi === "e") === ecran) return void cadre?.f.focus();
   deconnecter(); salon = code?.toUpperCase() ?? null; ecran = quoi === "e"; grandEcran();
   if (salon && !(await api(`salon?code=${salon}`).catch((x) => (avis(x.message), null)))) { history.replaceState(null, "", "/"); salon = null; ecran = false; grandEcran(); }
   if (salon && (ecran || moi)) return connecter();
@@ -455,11 +459,21 @@ $("ouvrir-ver").onclick = () => {
 };
 
 // --- Admin
-// Pendant que l'admin est ouvert, le jeu derrière ne reçoit plus rien, surtout pas ce qu'on tape.
-$("admin").addEventListener("close", () => { if (cadre) cadre.f.inert = false; });
+// Une page à part, posée par-dessus : le salon et le jeu continuent derrière, mais ne reçoivent plus rien, surtout pas ce qu'on tape.
+let avantAdmin = null;
+async function montrerAdmin() {
+  admin ??= (await import("/admin.js")).admin; const lu = PAGE_ADMIN.exec(location.pathname); if (!lu) return;
+  $("admin").hidden = false; document.documentElement.classList.add("en-admin"); for (const id of ["porte", "hall", "jeu", "vote"]) $(id).inert = true;
+  admin.ouvrir({ dedans: estAdmin, pret: ouvrirAdmin.pret, volet: lu[1] ?? "salons", salon: salon ?? debut.salon });
+}
+/** Vrai si elle était ouverte. */
+function cacherAdmin() {
+  if ($("admin").hidden) return false; admin.fermer(); $("admin").hidden = true; document.documentElement.classList.remove("en-admin"); for (const id of ["porte", "hall", "jeu", "vote"]) $(id).inert = false; return true;
+}
+export function quitterAdmin() { const la = avantAdmin ?? (debut.salon ? `/s/${debut.salon}` : "/"); avantAdmin = null; aller(la); }
 // Une fenêtre du hub se ferme : les touches retournent au jeu.
-document.querySelectorAll("dialog").forEach((d) => d.addEventListener("close", () => { if (cadre && !document.querySelector("dialog[open]")) cadre.f.focus(); }));
-async function ouvrirAdmin(onglet) { if (cadre) cadre.f.inert = true; admin ??= (await import("/admin.js")).admin; admin.ouvrir({ dedans: estAdmin, pret: ouvrirAdmin.pret, onglet, salon }); }
+document.querySelectorAll("dialog").forEach((d) => d.addEventListener("close", () => { if (cadre && $("admin").hidden && !document.querySelector("dialog[open]")) cadre.f.focus(); }));
+function ouvrirAdmin(volet) { avantAdmin = location.pathname; aller(volet ? `/admin/${volet}` : "/admin"); }
 export function devenirAdmin(oui) { estAdmin = oui; ouvrirAdmin.pret = true; document.querySelectorAll("[data-admin]").forEach((b) => { b.hidden = !oui && !b.closest("#porte"); }); if (etat && $("mur").open) mur(); }
 document.querySelectorAll("[data-admin]").forEach((b) => (b.onclick = () => { if ($("menu").open) $("menu").close(); void ouvrirAdmin(); }));
 
@@ -475,7 +489,7 @@ else {
   ({ choix, moi } = debut); devenirAdmin(debut.admin); ouvrirAdmin.pret = debut.adminPret;
   neuf.look = moi ? structuredClone(moi.look) : auHasard({ ...choix, accessoire: ["rien"] }); habiller($("look-entree"), choix, neuf.look);
   // Page rouverte après une coupure : sa place l'attend, on y retourne tout de suite. Mais un lien de salon passe avant : on change de salon.
-  if (debut.salon && !/^\/[se]\//.test(location.pathname)) { history.replaceState(null, "", `/s/${debut.salon}`); }
+  if (debut.salon && !/^\/([se]\/|admin)/.test(location.pathname)) { history.replaceState(null, "", `/s/${debut.salon}`); }
   // Le salon d'hier, sous la main.
   const hier = garde.lire("salon", null); if (hier && location.pathname === "/") $("code").value = hier;
   await situer();

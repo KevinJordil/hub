@@ -55,11 +55,13 @@ Le mot de passe de l'admin se choisit sur le serveur, aussi si on l'a oublié : 
 
 ## L'admin
 
+Une page à part : `/admin`, ou « Admin » sur la page d'accueil et dans « Menu ». Le salon et la partie continuent derrière.
+
 | Je veux | Je fais |
 | --- | --- |
-| Voir qui est là | « Admin », sur la page d'accueil ou dans « Menu ». « Salons » montre chaque salon ouvert, qui est dedans, et à quoi il joue. Personne d'autre que l'admin ne le voit |
-| Ajouter un jeu | « Admin », « Jeux », coller l'adresse `https://github.com/…`, « Ajouter ce jeu » |
-| Mettre un jeu à jour | « Mettre à jour » à côté du jeu. Le hub regarde toutes les cinq minutes s'il y a du neuf |
+| Voir qui est là | « Vue d'ensemble » : chaque salon ouvert, qui est dedans, à quoi il joue, et ce qui reste à faire. Personne d'autre que l'admin ne le voit |
+| Ajouter un jeu | « Jeux », « Ajouter un jeu », coller l'adresse `https://github.com/…`, « Ajouter ce jeu » |
+| Mettre un jeu à jour | « Mettre à jour » à côté du jeu, ou « Tout mettre à jour ». Le hub regarde toutes les cinq minutes s'il y a du neuf |
 | Revenir d'une mise à jour ratée | Rien : si la nouvelle version ne démarre pas, l'ancienne continue de tourner, et l'erreur est affichée |
 
 **Ajouter un jeu, c'est faire tourner le code de quelqu'un sur la machine** : n'ajoute que des dépôts de gens que tu connais. Ce qui ne respecte pas les règles est refusé, ou signalé à côté du jeu.
@@ -68,7 +70,7 @@ Les règles à respecter, et comment préparer un jeu : [docs/AJOUTER-UN-JEU.md]
 
 ## Mettre à jour le hub, sauvegarder
 
-« Admin », « Le Hub », puis « Mettre à jour le Hub » : il prend la dernière version de `main`, l'essaie, et ne remplace l'ancienne que si elle démarre. Ou, sur le serveur :
+« Admin », « Réglages », puis « Mettre à jour le Hub » : il prend la dernière version de `main`, l'essaie, et ne remplace l'ancienne que si elle démarre. Ou, sur le serveur :
 
 ```sh
 git pull && docker compose up -d --build
