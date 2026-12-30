@@ -17,7 +17,7 @@ Un seul site pour tous nos mini-jeux : on se retrouve dans un salon, on choisit 
 
 **Tous dans la même pièce, avec un beamer ou une télé.** Sur l'ordinateur branché à la télé : « Ouvrir un salon sur une télé ». Elle affiche un carré à scanner, puis le salon ; chacun entre avec son téléphone, et tout se choisit depuis les téléphones. Pour un salon déjà ouvert : « Menu », puis « Montrer sur une télé ».
 
-Il y a deux sortes de jeux : **chacun son écran**, et **un seul écran**, où le jeu est sur la télé et les téléphones servent de manettes. Les jeux à un seul écran ont leur rayon, « Télé ». Les quatre premiers sont de la première sorte. Apex Rush, Colosses et High Tide se jouent sur ordinateur ; P'tites Cordes se joue aussi au doigt.
+Il y a deux sortes de jeux : **chacun son écran**, et **un seul écran**, où le jeu est sur la télé et les téléphones servent de manettes. Les jeux à un seul écran ont leur rayon, « Télé ». Les quatre premiers sont de la première sorte. Ptit Wohature, Colosses et High Tide se jouent sur ordinateur ; P'tites Cordes se joue aussi au doigt.
 
 ### Qui fait quoi
 
@@ -47,7 +47,7 @@ cd hub
 docker compose up -d --build
 ```
 
-Le hub répond sur `http://localhost:8080`. Les quatre premiers jeux (Apex Rush, Colosses, High Tide, P'tites Cordes) s'installent ensuite tout seuls : chacun apparaît quand il est prêt, il faut compter quelques minutes.
+Le hub répond sur `http://localhost:8080`. Les quatre premiers jeux (Ptit Wohature, Colosses, High Tide, P'tites Cordes) s'installent ensuite tout seuls : chacun apparaît quand il est prêt, il faut compter quelques minutes.
 
 Pour les dépôts privés, connecte le serveur à GitHub (`gh auth login`), puis `sh github.sh`.
 
