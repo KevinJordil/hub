@@ -129,7 +129,7 @@ Dans la page du jeu, le hub ajoute `window.hub`. **Pas de pseudo à demander, pa
 | `hub.moi` | `{ id, nom, couleur, hote }` |
 | `hub.joueurs` | Tous ceux qui jouent, au moment d'entrer : tout le salon |
 | `hub.fini(resultats)` | La partie est finie : `[{ id, score }]`, ou `[{ id, rang }]`. À la place de `id`, tu peux donner `nom`. |
-| `hub.quitter()` | Retour au salon du jeu, pour tout le monde. Seul le maître du salon le peut. |
+| `hub.quitter()` | Comme « Quitter le jeu » en haut : le hub demande, puis on revient au salon. Le maître du salon ramène tout le monde, un autre joueur sort seul. Ne pose pas toi-même la question |
 | `hub.partagerSon()` | Le son d'un onglet du maître du salon (voir [plus bas](#un-jeu-qui-écoute-la-musique)) |
 | `hub.fermer()` | Plus personne ne peut entrer dans cette partie. `hub.fermer(false)` : on peut de nouveau. |
 
@@ -239,7 +239,9 @@ La commande dit ce qui manque dans ta fiche et ce qui ne respecte pas les règle
 - [ ] À deux, on arrive ensemble dans la même partie
 - [ ] S'il y a des réglages : le maître du salon les voit en arrivant, les autres voient ses choix, et lui seul lance
 - [ ] Je ferme l'onglet en pleine partie, je reviens : je retrouve ma place
-- [ ] « Recommencer » : tout le monde redit « Je suis prêt », et une nouvelle partie démarre
+- [ ] « Quitter » dans ton jeu : le hub demande, puis on est au salon
+- [ ] Un ami quitte le jeu tout seul : la partie continue, et il peut y revenir si ton jeu le permet
+- [ ] « Recommencer » : une nouvelle partie démarre tout de suite, sans rien garder de l'ancienne
 - [ ] Quelqu'un entre en cours de partie (ou `enCours` est à `false`)
 - [ ] Jeu à un seul écran : je recharge la télé en pleine partie, le jeu revient
 - [ ] À la fin, le classement s'affiche en haut

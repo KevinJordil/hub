@@ -16,7 +16,7 @@
 
 **« Pour vous » range les jeux selon qui est là** : d'abord ceux qui vont au nombre de gens et à leurs appareils, puis ceux qui sont les meilleurs à ce nombre, puis les plus courts. Les envies n'y changent rien, sinon les images bougeraient sous le doigt.
 
-**Un salon, un jeu, un bouton.** Le maître du salon choisit, tout le monde joue, et la partie part quand chacun a dit « Je suis prêt ». Pas de tables à ouvrir ni à rejoindre : personne ne se perd. Seul le maître du salon arrête le jeu, et il emmène tout le monde. S'il s'en va, le plus ancien le remplace jusqu'à son retour.
+**Un salon, un jeu, un bouton.** Le maître du salon choisit, tout le monde joue, et la partie part quand chacun a dit « Je suis prêt ». Pas de tables à ouvrir ni à rejoindre : personne ne se perd. Quand le maître du salon quitte le jeu, tout le monde revient au salon ; quand c'est un autre, il sort seul et la partie continue. Un mot veut dire la même chose partout, dans la barre, dans le menu et sur les boutons du jeu : tout passe par `sortirDuJeu()` dans `hub.js`. S'il s'en va, le plus ancien le remplace jusqu'à son retour.
 
 **L'écran prend la couleur du jeu.** `teinte()` dans `hub.js` part de `couleur` dans `jeu.json` et l'assombrit jusqu'à ce que le blanc se lise. Un nouveau jeu n'a rien d'autre à fournir que sa couleur et son image.
 

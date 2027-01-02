@@ -18,8 +18,9 @@ export function peindre(el, html) {
   el.innerHTML = html; if (cle) el.querySelector(`[data-cle="${CSS.escape(cle)}"]`)?.focus();
 }
 export function avis(texte) { const p = document.createElement("p"); p.textContent = texte; $("avis").append(p); setTimeout(() => p.remove(), 4500); while ($("avis").children.length > 3) $("avis").firstChild.remove(); }
-export const demander = (texte, oui) => new Promise((ok) => {
-  const d = $("question"), [non, si] = d.querySelectorAll("button"); d.querySelector("p").textContent = texte; si.textContent = oui;
+/** Chaque bouton dit ce qu'il fait : « oui » reprend le mot sur lequel on vient de cliquer, « sinon » dit ce qui se passe si on renonce. */
+export const demander = (texte, oui, titre = "", sinon = "Annuler") => new Promise((ok) => {
+  const d = $("question"), [non, si] = d.querySelectorAll("button"); $("titre-question").textContent = titre; $("titre-question").hidden = !titre; d.querySelector("p").textContent = texte; si.textContent = oui; non.textContent = sinon;
   // Sans attendre « close » : le navigateur le retient jusqu'à la prochaine image, et un jeu en 3D peut la faire attendre.
   non.onclick = () => { ok(false); d.close(); }; si.onclick = () => { ok(true); d.close(); }; d.onclose = () => d.open || ok(false); d.showModal();
 });
@@ -143,12 +144,17 @@ function montrer(m) {
     if (m.gens.length > avant.gens.length) musique.son("arrive"); else if (m.gens.length < avant.gens.length) musique.son("parti");
     if (m.table && m.table.slug !== avant.table?.slug && !m.table.enJeu) musique.son("table");
     if (avant.chef && m.chef && avant.chef !== m.chef) avis(suisChef() ? `Tu es maintenant le maître du salon. ${m.partie ? "La partie continue." : "C'est toi qui choisis le jeu."}` : `${nomChef()} est maintenant le maître du salon.${m.partie ? " La partie continue." : ""}`);
-    if (avant.partie && !m.partie && !quitteExpres) avis(m.table && m.table.slug !== avant.table.slug ? `On change de jeu : ${jeuDe(m.table.slug)?.nom} !` : m.table ? "La partie est terminée." : `${nomChef()} a quitté le jeu : retour au salon.`);
+    if (avant.partie && avant.partie.id !== m.partie?.id) {
+      // La question portait sur une partie qui n'existe plus.
+      if ($("question").open) $("question").close();
+      const nom = jeuDe(avant.table.slug)?.nom ?? "le jeu", expres = quittee === avant.partie.id;
+      avis(m.partie ? "Nouvelle partie !" : m.table && m.table.slug !== avant.table.slug ? `On passe à ${jeuDe(m.table.slug)?.nom} !` : expres ? `Tu as quitté ${nom}. Te voilà au salon.` : m.table?.enJeu ? "La partie continue sans toi." : m.table ? "La partie est terminée." : suisChef() || ecran ? `${nom} est arrêté : retour au salon.` : `${nomChef()} a arrêté ${nom} : tout le monde revient au salon.`);
+    }
   }
   // Un jeu vient d'être choisi ou quitté : on oublie ce qu'on regardait de son côté.
   if (avant?.table?.slug !== m.table?.slug) { regle = null; vise = m.table?.slug && suisChef() ? m.table.slug : null; }
   if (!vise && m.regarde && m.regarde !== avant?.regarde && !ranger().some((j) => j.slug === m.regarde)) rayon = "tout";
-  quitteExpres = false; if ($("mur").open && (avant?.table?.slug !== m.table?.slug || !avant?.partie !== !m.partie)) $("mur").close();
+  if ($("mur").open && (avant?.table?.slug !== m.table?.slug || !avant?.partie !== !m.partie)) $("mur").close();
   if (!m.partie) fermerCadre(); else if (cadre?.id !== m.partie.id) { if (attendue !== m.partie.id) { attendue = m.partie.id; dire({ t: "entrer" }); } } else majCadre(m.partie);
   document.body.dataset.vue = m.partie ? "jeu" : "salle"; musique.enJeu(!!m.partie);
   afficher(); voter(); if ($("menu").open) menu();
@@ -223,8 +229,8 @@ let regle = null;
 /** Le jeu est choisi : une phrase dit ce qu'on attend, et de qui. */
 function preparer(t, j) {
   const chef = suisChef(), la = ecran ? null : moi.id, pret = t.prets.includes(la), passe = t.passe.includes(la), attendus = etat.gens.filter((g) => !t.prets.includes(g.id) && !t.passe.includes(g.id)), autres = attendus.filter((g) => g.id !== la).map((g) => g.nom), moiAussi = attendus.some((g) => g.id === la), seul = etat.gens.length < 2;
-  const changer = chef ? '<button data-fait="salle" data-cle="salle">Changer de jeu</button>' : "";
-  if (t.enJeu) return `${titre("La partie est en cours")}<p>${ecran ? `Pour jouer aussi, scanne le carré.` : t.fermee ? `${e(t.fermee)} Tu joueras la prochaine.` : "Tu peux encore entrer."}</p>${ecran ? "" : `<div class="rangee">${t.fermee ? "" : '<button class="fort" data-fait="pret" data-cle="agir">Rejoindre la partie</button>'}${changer}</div>`}`;
+  const changer = chef ? `<button data-fait="salle" data-cle="salle">${t.enJeu ? "Arrêter la partie" : "Changer de jeu"}</button>` : "", jouent = t.places.map((p) => present(p.id)?.nom).filter(Boolean);
+  if (t.enJeu) return `${titre("La partie est en cours")}<p>${ecran ? `Pour jouer aussi, scanne le carré.` : t.fermee ? `${e(t.fermee)} Tu joueras la prochaine.` : `${e(liste(jouent))} ${jouent.length > 1 ? "jouent" : "joue"} en ce moment. Tu peux entrer quand tu veux.`}</p>${ecran ? "" : `<div class="rangee">${t.fermee ? "" : '<button class="fort" data-fait="pret" data-cle="agir">Rejoindre la partie</button>'}${changer}</div>`}`;
   const bilan = t.bilan && !t.prets.length, phrase = t.blocage && !moiAussi ? (etat.gens.length - t.passe.length > j?.max ? "Qui regarde cette fois ?" : "Pas encore possible") : bilan ? gagnants(t.bilan) : !attendus.length ? "C'est parti…" : moiAussi ? (autres.length && t.prets.length ? `On n'attend plus que toi et ${autres.length > 2 ? `${autres.length} autres` : liste(autres)}` : t.prets.length ? "On n'attend plus que toi" : "Prêt à jouer ?") : `On attend ${liste(autres)}`;
   const suite = t.blocage ? `<p class="souci">${e(t.blocage)}</p>` : `<p>${bilan ? "Pour rejouer, dites que vous êtes prêts." : passe ? "Tu regardes cette fois. Tu peux changer d'avis." : pret ? "Tu es prêt. Ça démarre tout seul quand tout le monde l'est." : seul && !ecran ? "Tu peux jouer seul, ou attendre tes amis." : "Ça démarre tout seul quand tout le monde est prêt."}</p>`;
   const options = j?.options.length ? (chef && regle === j.slug ? `<div class="reglages">${j.options.map((o) => `<label>${e(o.nom)}<select data-option="${e(o.id)}" data-cle="o-${e(o.id)}">${o.choix.map((c) => `<option value="${e(c.valeur)}" ${t.options[o.id] === c.valeur ? "selected" : ""}>${e(c.nom)}</option>`).join("")}</select></label>`).join("")}</div>` : `<p class="faits">${j.options.map((o) => `${e(o.nom)}\u00a0: ${e(o.choix.find((c) => c.valeur === t.options[o.id])?.nom)}`).join(", ")}${chef ? ' <button data-fait="regler" data-cle="regler">Changer les réglages</button>' : ""}</p>`) : "";
@@ -299,7 +305,7 @@ $("tous").onclick = (ev) => {
 $("texte").onclick = (ev) => {
   const f = ev.target.closest("[data-fait]")?.dataset.fait, j = regarde(); if (!f) return;
   if (f === "inviter") return $("inviter").click(); if (f === "regler") { regle = j.slug; afficher(); return document.querySelector("[data-option]").focus(); }
-  if (f === "fiche") return ouvrirFiche(j); if (f === "salle") return etat.table?.enJeu ? void sortirDuJeu("salle") : dire({ t: "salle" });
+  if (f === "fiche") return ouvrirFiche(j); if (f === "salle") return etat.table?.enJeu ? void sortirDuJeu("quitter") : dire({ t: "salle" });
   musique.son("table"); dire(f === "choisir" || f === "envie" ? { t: f, slug: j.slug } : { t: f });
 };
 $("texte").onchange = (ev) => { const s = ev.target.closest("[data-option]"); if (s) dire({ t: "option", id: s.dataset.option, valeur: s.value }); };
@@ -318,7 +324,9 @@ function menu() {
   const chef = suisChef(), enJeu = !!etat.partie, j = jeuDe(etat.table?.slug); $("continuer").textContent = enJeu && !ecran ? "Continuer à jouer" : "Fermer";
   if (moi && !ecran) { peindre($("moi-ver"), dessiner(moi.look)); $("moi-nom").textContent = moi.nom; }
   const suivants = ranger("tout").filter((x) => x !== j && x.enLigne);
-  peindre($("menu-jeu"), (enJeu && chef && !ecran ? '<button class="ligne quitter-jeu" data-m="salle"><b>Quitter le jeu</b><span>La partie s\'arrête, et tout le monde revient au salon.</span></button>' : "") + (enJeu && j && !ecran ? '<button class="ligne" data-m="fiche"><b>Comment on joue ?</b><span>Le but, les règles et les touches.</span></button>' : "") + (enJeu && (chef || ecran) ? `<button class="ligne" data-m="arreter"><b>Recommencer</b><span>Tout le monde se prépare pour une nouvelle partie de ${e(j.nom)}.</span></button>${chef && suivants.length ? `<section class="passer"><h2>Passer à un autre jeu</h2><div>${suivants.slice(0, 6).map((x) => `<button data-m="suivant" data-slug="${x.slug}"><span class="vignette" style="--c:${teinte(x.couleur, 0.115)};${image(x)}">${x.vignette ? "" : e(x.nom[0])}</span>${e(x.nom)}</button>`).join("")}</div>${suivants.length > 6 ? '<button data-m="mur">Voir tous les jeux</button>' : ""}</section>` : ""}` : enJeu ? `<p class="note">${e(nomChef())}, le maître du salon, peut changer de jeu.</p>` : ""));
+  // Les mêmes mots et les mêmes images que dans la barre du haut, dans le même ordre.
+  const geste = (m, comme, nom, suite, plus = "") => `<button class="ligne imagee ${plus}" data-m="${m}">${$(comme).querySelector("svg").outerHTML}<b>${nom}</b><span>${suite}</span></button>`;
+  peindre($("menu-jeu"), (enJeu ? geste("quitter", "retour", "Quitter le jeu", suiteDeQuitter(), "quitter-jeu") : "") + (enJeu && (chef || ecran) ? geste("rejouer", "rejouer", finie() ? "Rejouer" : "Recommencer", `${e(j.nom)} repart tout de suite depuis le début, pour tout le monde.`) : "") + (enJeu && j && !ecran ? geste("fiche", "aide-jeu", "Comment on joue ?", "Le but, les règles et les touches.") : "") + (enJeu && (chef || ecran) ? `${chef && suivants.length ? `<section class="passer"><h2>Passer à un autre jeu</h2><div>${suivants.slice(0, 6).map((x) => `<button data-m="suivant" data-slug="${x.slug}"><span class="vignette" style="--c:${teinte(x.couleur, 0.115)};${image(x)}">${x.vignette ? "" : e(x.nom[0])}</span>${e(x.nom)}</button>`).join("")}</div>${suivants.length > 6 ? '<button data-m="mur">Voir tous les jeux</button>' : ""}</section>` : ""}` : enJeu ? `<p class="note">Seul le maître du salon, ${e(nomChef())}, peut recommencer ou changer de jeu pour tout le monde.</p>` : ""));
   peindre($("menu-gens"), (!ecran && etat.gens.length > 1 ? `<p class="note">Touche un nom pour ${chef ? "lui donner ta place de maître, ou le sortir du salon" : "le proposer comme maître du salon"}.</p>` : "") + etat.gens.map((g) => {
     const lui = g.id !== moi?.id, sur = ouvert === g.id && lui && !ecran;
     return `<div class="personne${sur ? " sur" : ""}"><button data-m="ouvrir" data-qui="${g.id}" data-cle="p-${g.id}" ${lui && !ecran ? `aria-expanded="${sur}"` : "disabled"}>${ver(g)}<b>${e(g.nom)}${lui ? "" : " (toi)"}</b>${g.id === etat.chef ? `<span class="maitre">${COURONNE}maître</span>` : g.la ? "" : '<span class="note">déconnecté</span>'}</button>
@@ -333,14 +341,14 @@ $("menu").onclick = (ev) => {
   if (ev.target === $("menu") || ev.target.closest("[data-ferme]")) return $("menu").close();
   const b = ev.target.closest("[data-m]"); if (!b) return; const { m, qui, slug } = b.dataset;
   if (m === "ouvrir") { ouvert = ouvert === qui ? null : qui; return menu(); }
-  if (m === "mur") { $("menu").close(); return ouvrirMur(); } if (m === "fiche") { $("menu").close(); return void ouvrirFiche(jeuDe(etat.table?.slug)); } if (m === "arreter" || m === "salle") return void sortirDuJeu(m); if (m === "suivant") return void sortirDuJeu("choisir", slug);
+  if (m === "mur") { $("menu").close(); return ouvrirMur(); } if (m === "fiche") { $("menu").close(); return void ouvrirFiche(jeuDe(etat.table?.slug)); } if (m === "quitter" || m === "rejouer") return void sortirDuJeu(m); if (m === "suivant") return void sortirDuJeu("choisir", slug);
   dire({ t: m, qui: qui === "moi" ? moi.id : qui, ...(m === "sortir" && { bloquer: $("bloquer").checked }), ...(m === "fermer" && { v: !etat.ferme }) }); if (m === "proposer") $("menu").close();
 };
 $("menu-inviter").onclick = () => { $("menu").close(); $("inviter").click(); };
 $("sur-tele").onclick = () => { open(`/e/${salon}`, "_blank"); $("menu").close(); };
 $("partir").onclick = async () => {
   if (ecran) return aller("/"); $("menu").close();
-  if (etat.partie && !(await demander(etat.gens.some((g) => g.la && g.id !== moi.id) ? "Tu quittes le salon. La partie continue sans toi." : "Tu quittes le salon, et la partie s'arrête.", "Quitter"))) return;
+  if (etat.partie && !(await demander(etat.gens.some((g) => g.la && g.id !== moi.id) ? "Tu reviens à la page d'accueil. La partie continue sans toi." : "Tu reviens à la page d'accueil, et la partie s'arrête.", "Quitter le salon", `Quitter le salon ${salon} ?`, "Continuer à jouer"))) return;
   dire({ t: "partir" }); aller("/");
 };
 async function scores() {
@@ -359,11 +367,11 @@ function voter() {
 $("vote").onclick = (ev) => { const x = ev.target.closest("[data-voix]")?.dataset.voix; if (x) dire({ t: "voter", oui: x === "oui" }); };
 
 // --- Le jeu, dans son cadre
-let cadre = null, attendue = null, quitteExpres = false;
+let cadre = null, attendue = null, quittee = null;
 const BAC = "allow-scripts allow-forms allow-popups allow-pointer-lock allow-downloads";
 function ouvrirCadre(p, session) {
   if (!p || etat.partie?.id !== p.id || cadre?.id === p.id) return;
-  fermerCadre(); const f = document.createElement("iframe"), soi = p.role === "ecran" ? { id: "ecran", nom: "Grand écran", couleur: "#f0b429", hote: true } : p.joueurs.find((j) => j.id === moi.id);
+  fermerCadre(true); const f = document.createElement("iframe"), soi = p.role === "ecran" ? { id: "ecran", nom: "Grand écran", couleur: "#f0b429", hote: true } : p.joueurs.find((j) => j.id === moi.id);
   // Le nom de la fenêtre porte tout ce que le jeu doit savoir : il le lit avant même de charger (voir cadre.js).
   f.name = JSON.stringify({ partie: p.id, role: p.role, moi: soi, joueurs: p.joueurs, options: p.options, code: p.code, manche: p.manche, local: garde.lire(`jeu:${p.slug}`, {}), session });
   f.setAttribute("sandbox", BAC); f.allow = "autoplay *; fullscreen *; gamepad *; clipboard-write *; screen-wake-lock *"; f.title = jeuDe(p.slug)?.nom ?? p.slug;
@@ -371,14 +379,18 @@ function ouvrirCadre(p, session) {
   cadre = { id: p.id, slug: p.slug, f, code: p.code }; $("cadre").append(f); $("jeu").hidden = false; $("nom-jeu").textContent = f.title; $("manche").textContent = ""; majCadre(p);
 }
 function majCadre(p) {
-  const t = etat.table, chef = suisChef() && !ecran, fini = !!t.bilan; $("retour").hidden = $("autre-jeu").hidden = !chef;
+  const t = etat.table, chef = suisChef() && !ecran;
+  if (t.bilan && t.bilan.cle !== cadre.bilan) { cadre.bilan = t.bilan.cle; cadre.finie = Date.now(); clearTimeout(majCadre.plusTard); majCadre.plusTard = setTimeout(() => etat?.partie && cadre && majCadre(etat.partie), FIN + 100); $("manche").textContent = `${gagnants(t.bilan)}${suisChef() || ecran ? "" : ` ${nomChef()} choisit la suite.`}`; }
+  const fini = finie(); if (!fini) $("manche").textContent = ""; $("retour").hidden = ecran; $("retour").title = suiteDeQuitter(); $("autre-jeu").hidden = !chef;
   // La partie est finie : « Rejouer » est ce qu'on cherche. Avant, il recommence tout.
   $("rejouer").hidden = !chef && !(ecran && fini); $("rejouer").classList.toggle("fort", fini); document.querySelector(".barre-jeu").classList.toggle("finie", fini); $("rejouer").querySelector("span").textContent = fini ? "Rejouer" : "Recommencer"; $("sans-ecran").hidden = p.role !== "manette" || etat.ecrans > 0;
   if (son && !suisChef()) arreterSon();
   if (p.code && p.code !== cadre.code) { cadre.code = p.code; cadre.f.contentWindow?.postMessage({ hub: "code", code: p.code }, "*"); }
-  if (t.bilan && t.bilan.cle !== cadre.bilan) { cadre.bilan = t.bilan.cle; $("manche").textContent = `${gagnants(t.bilan)}${suisChef() || ecran ? "" : ` ${nomChef()} choisit la suite.`}`; }
 }
-function fermerCadre() { attendue = null; arreterSon(); if (!cadre) return; cadre.f.remove(); cadre = null; $("jeu").hidden = true; if (document.fullscreenElement && !ecran) void document.exitFullscreen().catch(() => {}); }
+/** Le résultat vient de tomber. Après une minute, on a sans doute relancé une partie dans le jeu lui-même : on redemande avant de l'arrêter. */
+const FIN = 60000, finie = () => !!cadre?.finie && Date.now() - cadre.finie < FIN;
+/** « suite » : une nouvelle partie prend la place de celle-ci, on reste en plein écran. */
+function fermerCadre(suite = false) { attendue = null; arreterSon(); if (!cadre) return; cadre.f.remove(); cadre = null; $("jeu").hidden = true; if (document.fullscreenElement && !ecran && !suite) void document.exitFullscreen().catch(() => {}); }
 addEventListener("message", (ev) => {
   if (!cadre || ev.source !== cadre.f.contentWindow || !ev.data || typeof ev.data !== "object") return;
   const m = ev.data, partie = cadre.id, t = Date.now();
@@ -389,7 +401,7 @@ addEventListener("message", (ev) => {
   if (m.hub === "code") dire({ t: "code", partie, code: String(m.code) });
   if (m.hub === "fini") dire({ t: "fini", partie, manche: m.manche, resultats: m.resultats });
   if (m.hub === "fermee") dire({ t: "fermee", partie, v: m.v });
-  if (m.hub === "quitter") void sortirDuJeu("arreter");
+  if (m.hub === "quitter" && !$("question").open) void sortirDuJeu("quitter");
   if (m.hub === "son") { if (ev.ports[0]) void partagerSon(ev.ports[0]); else arreterSon(); }
 });
 
@@ -420,13 +432,28 @@ async function partagerSon(port) {
     for (const p of flux.getTracks()) p.onended = () => son === moi && arreterSon();
   } catch { if (son !== moi) return; son = null; couper(); void moi.ctx?.close(); refuser("Le son n'a pas pu être lu."); }
 }
-/** Seul le maître du salon arrête le jeu, et il emmène tout le monde. « arreter » : on se prépare à rejouer ; « salle » : on revient au salon, devant tous les jeux ; ou directement le jeu suivant. */
-async function sortirDuJeu(quoi, slug) {
-  if (!ecran && !suisChef()) return avis(`C'est ${nomChef()}, le maître du salon, qui peut arrêter le jeu.`);
-  if (etat.partie && !etat.table?.bilan && !(await demander(quoi === "salle" ? (etat.gens.some((g) => g.la && g.id !== moi?.id) ? "La partie s'arrête, et tout le monde revient au salon." : "La partie s'arrête, et tu reviens au salon.") : "La partie en cours s'arrête pour tout le monde.", slug ? `Passer à ${jeuDe(slug).nom}` : quoi === "salle" ? "Quitter le jeu" : "Recommencer"))) return;
-  quitteExpres = true; if ($("menu").open) $("menu").close(); dire(slug ? { t: "choisir", slug } : { t: quoi });
+/** Ce qui arrive quand on quitte le jeu, dit de la même façon partout. */
+function suiteDeQuitter() {
+  const seul = !etat.table.places.some((p) => p.id !== moi?.id);
+  if (seul && !ecran) return "La partie s'arrête, et tu reviens au salon."; if (ecran || suisChef()) return "La partie s'arrête pour tout le monde, et vous revenez ensemble au salon.";
+  return `Tu reviens au salon, et les autres continuent sans toi. ${etat.table.sansRetour ? "Tu ne pourras pas revenir dans cette partie, seulement dans la prochaine." : "Tu pourras revenir dans la partie."}`;
 }
-$("retour").onclick = () => void sortirDuJeu("salle"); $("rejouer").onclick = () => void sortirDuJeu("arreter"); $("autre-jeu").onclick = ouvrirMur;
+/** Tous les boutons qui arrêtent ou changent le jeu passent ici, ceux du hub comme ceux du jeu. « quitter » : retour au salon ; « rejouer » : une nouvelle partie tout de suite ; « choisir » : un autre jeu. */
+async function sortirDuJeu(quoi, slug) {
+  const t = etat.table, ici = etat.partie?.id, chef = ecran || suisChef(); if (!t) return;
+  if (!chef && quoi !== "quitter") return avis(`Seul le maître du salon, ${nomChef()}, peut faire ça.`);
+  if (quoi === "choisir" && slug === t.slug) return avis("C'est le jeu en cours.");
+  const nom = jeuDe(t.slug)?.nom ?? "ce jeu", suivant = jeuDe(slug)?.nom, jouent = t.places.map((p) => present(p.id)?.nom).filter(Boolean);
+  const [titre, texte, oui, sinon] = quoi === "choisir" ? [`Passer à ${suivant} ?`, `La partie de ${nom} s'arrête, et tout le monde se prépare pour ${suivant}.`, `Passer à ${suivant}`, "Continuer à jouer"]
+    : quoi === "rejouer" ? ["Recommencer la partie ?", `La partie en cours est perdue pour tout le monde. ${nom} repart tout de suite, depuis le début.`, "Recommencer", "Continuer à jouer"]
+    : ici ? [`Quitter ${nom} ?`, suiteDeQuitter(), "Quitter le jeu", "Continuer à jouer"]
+    : [`Arrêter la partie de ${nom} ?`, `${liste(jouent)} ${jouent.length > 1 ? "jouent" : "joue"} en ce moment. Tout le monde revient au salon.`, "Arrêter la partie", "Laisser jouer"];
+  if (t.enJeu && !finie() && !(await demander(texte, oui, titre, sinon))) return;
+  // Pendant la question, la partie a pu s'arrêter ou changer.
+  if (etat?.table?.slug !== t.slug || etat.partie?.id !== ici) return;
+  if (quoi === "quitter") quittee = ici; if ($("menu").open) $("menu").close(); dire(quoi === "choisir" ? { t: quoi, slug } : { t: quoi === "rejouer" ? quoi : chef ? "salle" : "sortie" });
+}
+$("retour").onclick = () => void sortirDuJeu("quitter"); $("rejouer").onclick = () => void sortirDuJeu("rejouer"); $("autre-jeu").onclick = ouvrirMur;
 $("aide-jeu").onclick = () => void ouvrirFiche(jeuDe(etat.table?.slug)); $("inviter-jeu").onclick = () => $("inviter").click();
 document.querySelectorAll("[data-plein]").forEach((b) => (b.onclick = () => { if ($("menu").open) $("menu").close(); (document.fullscreenElement ? document.exitFullscreen() : (ecran || !cadre ? document.documentElement : $("jeu")).requestFullscreen()).catch(() => avis("Plein écran indisponible ici.")); }));
 

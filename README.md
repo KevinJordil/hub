@@ -25,7 +25,7 @@ Il y a deux sortes de jeux : **chacun son écran**, et **un seul écran**, où l
 | --- | --- | --- |
 | Avant | Dire son envie, « Je suis prêt » ou « Je regarde cette fois » | Choisir le jeu, commencer sans ceux qui manquent |
 | En arrivant dans le jeu | Voir ce que le maître du salon choisit | Régler la partie (carte, robots, championnat…), puis la lancer |
-| Pendant, dans la barre du haut | Revoir comment on joue, inviter | « Quitter le jeu » (tout le monde revient au salon), recommencer, changer de jeu |
+| Pendant, dans la barre du haut | « Quitter le jeu » (on revient seul au salon, les autres continuent), revoir comment on joue, inviter | « Quitter le jeu » (tout le monde revient au salon), recommencer (une nouvelle partie tout de suite), changer de jeu |
 | Pendant, dans « Menu » | Continuer, voir les gens, quitter le salon (les autres continuent) | Les mêmes raccourcis, pratique sur téléphone |
 | Les gens | Proposer un autre maître du salon | Donner son rôle, sortir quelqu'un, fermer le salon, éteindre les télés |
 

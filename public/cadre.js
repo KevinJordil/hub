@@ -140,9 +140,9 @@
       });
     },
     arreterSon() { dire("son"); },
-    /** Retour à la salle. La place reste gardée. */
+    /** Comme « Quitter le jeu » en haut : le hub demande, puis on revient au salon. Le maître du salon ramène tout le monde, un autre sort seul. */
     quitter() { dire("quitter"); },
-    /** Ces boutons du jeu ramènent à la salle au lieu du menu du jeu : hub.retours("#quit, .menu"). */
+    /** Ces boutons du jeu font comme « Quitter le jeu », au lieu d'ouvrir le menu du jeu : hub.retours("#quit, .menu"). */
     retours(boutons) { addEventListener("click", (e) => { if (e.target.closest?.(boutons)) { e.preventDefault(); e.stopImmediatePropagation(); dire("quitter"); } }, true); },
     /** Ce qui ne sert à rien dans le hub, comme un lien d'invitation. */
     cacher(quoi) { const s = document.createElement("style"); s.textContent = `${quoi}{display:none!important}`; document.documentElement.append(s); },

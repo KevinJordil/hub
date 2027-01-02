@@ -72,7 +72,7 @@
   <section><h2 id="titre-scores">Classement du salon</h2><ol id="scores" class="scores"></ol></section>
   <section class="reste">
     <button class="ligne" data-admin hidden><b>Admin</b><span>Les salons ouverts, les jeux installés et les mises à jour</span></button>
-    <button id="partir" class="danger">Quitter le salon</button>
+    <button id="partir" class="ligne danger"><b>Quitter le salon</b><span>Tu reviens à la page d'accueil. Les autres restent ici.</span></button>
   </section>
 </dialog>
 <dialog id="mur" class="mur" aria-label="Tous les jeux">
@@ -83,7 +83,7 @@
 <dialog id="fiche" class="fiche"></dialog>
 <dialog id="ver" class="carte"></dialog>
 <dialog id="invitation" class="carte"></dialog>
-<dialog id="question" class="carte"><p></p><div class="rangee"><button value="non">Annuler</button><button value="oui" class="fort"></button></div></dialog>
+<dialog id="question" class="carte" aria-labelledby="titre-question"><h2 id="titre-question"></h2><p></p><div class="rangee"><button value="non">Annuler</button><button value="oui" class="fort"></button></div></dialog>
 <script type="module" src="/hub.js"></script>
 </body>
 </html>

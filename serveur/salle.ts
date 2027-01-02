@@ -146,7 +146,13 @@ export class Salle {
     // Il n'avait pas encore ouvert la partie dans le jeu : personne ne pourrait y entrer. On la rouvre avec ceux qui restent.
     if (!t.partie!.code && this.jeux.liste.get(t.slug)?.pont && !this.surEcran()) { const laisses = new Set(t.laisses); t.places.clear(); this.commencer(t, neuf, reste); t.laisses = laisses; }
   }
-  /** Retour au salon du jeu : il reste choisi, et chacun redit « Prêt » pour rejouer. */
+  /** « Recommencer », « Rejouer » : une nouvelle partie tout de suite, avec ceux qui jouaient et ceux qui attendaient d'entrer. Ceux qui regardent ou sont sortis du jeu restent dehors, et peuvent entrer. */
+  private relancer(t: Table): string | null {
+    const laisses = new Set(t.laisses), la = [...this.presents.keys()].filter((q) => this.la(q) && !laisses.has(q)), max = this.jeux.liste.get(t.slug)?.max ?? 0, qui = la.length > max ? la.filter((q) => t.places.has(q)) : la;
+    const non = this.blocage(t, qui.length); if (non) return non;
+    t.places.clear(); this.commencer(t, this.chef!, qui); t.laisses = laisses; return null;
+  }
+  /** Plus personne ne joue : le jeu reste choisi, et chacun redit « Prêt » pour rejouer. */
   private reposer(t: Table) { t.partie = null; t.places.clear(); t.prets.clear(); t.passe.clear(); t.laisses.clear(); }
 
   /** Ceux qu'on attend pour jouer : tout le salon, sauf ceux qui regardent. */
@@ -222,9 +228,10 @@ export class Salle {
       }
       // --- Depuis la partie
       case "entrer": if (t?.partie && place) l.envoyer({ t: "fiche", partie: this.vue(j.id).partie, session: place.session }); return null;
-      // Pas de sortie chacun de son côté : le maître du salon emmène tout le monde. « arreter » : au salon du jeu, pour rejouer ; « salle » : au salon général, pour en changer.
-      case "arreter": if (!chef) return "Seul le maître du salon peut arrêter le jeu."; if (!t?.partie) return null; this.reposer(t); break;
-      case "salle": if (!chef) return "Seul le maître du salon peut changer de jeu."; this.table = null; break;
+      // Quitter le jeu : le maître du salon ramène tout le monde (« salle »), un autre sort seul (« sortie ») et la partie continue.
+      case "salle": if (!chef) return "Seul le maître du salon peut arrêter le jeu."; this.table = null; break;
+      case "sortie": if (!t?.partie || !place) return null; t.laisses.add(j.id); this.quitterPartie(j.id); break;
+      case "rejouer": { if (!chef) return "Seul le maître du salon peut recommencer."; if (!t?.partie) return null; const non = this.relancer(t); if (non) return non; break; }
       case "code": {
         const code = String(m.code ?? "").slice(0, 200);
         // Le premier qui partage le fait pour tout le monde ; ensuite, seul l'hôte (ou l'écran, si c'est lui qui montre le jeu) peut changer.
@@ -249,7 +256,8 @@ export class Salle {
     if (m.t === "entrer") return e.envoyer({ t: "fiche", partie: this.vueEcran(e).partie, session: tient ? t.partie.ecran : {} });
     // N'importe qui peut ouvrir un écran avec le code du salon : seul le premier branché fait tourner le jeu, les autres regardent.
     if (!tient) return;
-    if (m.t === "arreter") { this.reposer(t); return this.changer(); }
+    if (m.t === "salle") { this.table = null; return this.changer(); }
+    if (m.t === "rejouer") { const non = this.relancer(t); return non ? e.envoyer({ t: "erreur", texte: non }) : this.changer(); }
     if (m.partie !== t.partie.id) return;
     if (m.t === "code" && m.code) t.partie.code = String(m.code).slice(0, 200);
     else if (m.t === "fermee") t.partie.fermee = m.v === true;
@@ -262,10 +270,11 @@ export class Salle {
     const jeu = this.jeux.liste.get(t.slug);
     if (!jeu) return "Ce jeu a été retiré.";
     if (t.places.size >= jeu.max) return "La partie est complète.";
-    // Ce que dit le jeu pendant la partie passe avant sa fiche.
-    if (t.partie && (t.partie.fermee ?? !jeu.enCours)) return "On n'entre pas dans ce jeu en cours de partie.";
+    if (this.sansRetour(t)) return "On n'entre pas dans ce jeu en cours de partie.";
     return null;
   }
+  /** On n'entre plus dans la partie, même avec une place libre. Ce que dit le jeu pendant la partie passe avant sa fiche. */
+  private sansRetour(t: Table) { return !!t.partie && (t.partie.fermee ?? !this.jeux.liste.get(t.slug)?.enCours); }
   private noter(t: Table, m: any) {
     const p = t.partie!; if (!Number.isInteger(m.manche) || m.manche <= p.manches || m.manche > p.manches + 5 || Date.now() - this.note < ATTENTE.manche) return;
     const qui = [...t.places].map(([q, x]) => ({ id: q, nom: x.nom, couleur: this.couleurDe(q) })), liste = lireResultats(m.resultats, qui);
@@ -295,7 +304,7 @@ export class Salle {
       gens: [...this.presents.values()].map((p) => ({ ...p.joueur, la: p.lignes.size > 0, tel: p.tel, envie: this.envies.get(p.joueur.id) ?? null })),
       regarde: this.regarde && this.jeux.liste.has(this.regarde) ? this.regarde : null,
       vote: this.vote && { qui: this.vote.qui, par: this.vote.par, oui: [...this.vote.oui], non: [...this.vote.non], faut: this.majorite(), votants: this.votants() }, ferme: !!this.connus,
-      table: x && { slug: x.slug, options: x.options, prets: [...x.prets].filter((q) => this.presents.has(q)), passe: [...x.passe].filter((q) => this.presents.has(q)), enJeu: !!x.partie, blocage: x.partie ? null : this.blocage(x), fermee: x.partie ? this.fermeeA(x) : null, places: [...x.places.keys()].map((q) => ({ id: q, la: this.la(q) })), bilan: x.bilan },
+      table: x && { slug: x.slug, options: x.options, prets: [...x.prets].filter((q) => this.presents.has(q)), passe: [...x.passe].filter((q) => this.presents.has(q)), enJeu: !!x.partie, blocage: x.partie ? null : this.blocage(x), fermee: x.partie ? this.fermeeA(x) : null, sansRetour: this.sansRetour(x), places: [...x.places.keys()].map((q) => ({ id: q, la: this.la(q) })), bilan: x.bilan },
     };
   }
   private partie(t: Table, role: "joueur" | "manette" | "ecran", hote: boolean) {
